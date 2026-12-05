@@ -205,7 +205,7 @@ def normalize_goals(value: list[str] | None) -> list[str] | None:
 class RegisterIn(BaseModel):
     email: str
     password: NewPassword
-    display_name: DisplayName
+    display_name: DisplayName | None = None
 
     _email = field_validator("email")(normalize_email)
 

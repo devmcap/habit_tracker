@@ -7,7 +7,7 @@ import { providerName, SocialButtons, socialErrorMessage, useProviders } from '.
 import { ErrorNotice } from '../components/ui'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors, formErrors } from '../forms/messages'
-import { MIN_PASSWORD, checkEmail, checkNewPassword, isBlank } from '../forms/rules'
+import { MIN_PASSWORD, checkEmail, checkNewPassword } from '../forms/rules'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
 import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { useForm } from '../forms/useForm'
@@ -106,9 +106,8 @@ export function RegisterPage() {
   const location = useLocation()
   const target = useRedirectTarget()
   const form = useForm({
-    initial: { display_name: '', email: '', password: '' },
+    initial: { email: '', password: '' },
     validate: (v) => ({
-      display_name: isBlank(v.display_name) ? fieldErrors.nameRequired : null,
       email: checkEmail(v.email),
       password: checkNewPassword(v.password),
     }),
@@ -120,7 +119,7 @@ export function RegisterPage() {
 
   const submit = form.handleSubmit(
     async (v) => {
-      setUser(await api.register({ email: v.email.trim(), password: v.password, display_name: v.display_name.trim() }))
+      setUser(await api.register({ email: v.email.trim(), password: v.password }))
     },
     { status: { 409: ['email', fieldErrors.emailTaken] } },
   )
@@ -130,11 +129,8 @@ export function RegisterPage() {
       <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
         <RequiredLegend />
-        <Field id={form.id('display_name')} label={t('auth.yourName')} required error={form.errors.display_name}>
-          <input type="text" autoComplete="name" {...form.input('display_name')} maxLength={50} required autoFocus />
-        </Field>
         <Field id={form.id('email')} label={t('common.email')} required error={form.errors.email}>
-          <input type="email" autoComplete="email" {...form.input('email')} required />
+          <input type="email" autoComplete="email" {...form.input('email')} required autoFocus />
         </Field>
         <Field
           id={form.id('password')}

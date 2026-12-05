@@ -151,7 +151,6 @@ export const es: Catalog = {
   'auth.createAccountLink': 'Crea una cuenta',
   'auth.registerTitle': 'Crea tu cuenta',
   'auth.registerSubtitle': 'Sigue unos cuantos hábitos, márcalos cada día y mira cómo se acumulan las marcas.',
-  'auth.yourName': 'Tu nombre',
   'auth.passwordHint': 'Al menos 12 caracteres.',
   'auth.passwordTooShort': 'La contraseña necesita al menos 12 caracteres.',
   'auth.emailTaken': 'Ya hay una cuenta con este correo. Prueba a iniciar sesión.',

@@ -26,7 +26,7 @@ def register(payload: schemas.RegisterIn, request: Request, response: Response, 
     user = models.User(
         email=payload.email,
         password_hash=hash_password(payload.password),
-        display_name=payload.display_name,
+        display_name=payload.display_name or "",
     )
     db.add(user)
     try:

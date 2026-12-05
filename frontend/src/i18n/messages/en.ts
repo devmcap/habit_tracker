@@ -151,7 +151,6 @@ export const en = {
   'auth.createAccountLink': 'Create an account',
   'auth.registerTitle': 'Create your account',
   'auth.registerSubtitle': 'Track a few habits, tick them off each day, and watch the tally grow.',
-  'auth.yourName': 'Your name',
   'auth.passwordHint': 'At least 12 characters.',
   'auth.passwordTooShort': 'Your password needs at least 12 characters.',
   'auth.emailTaken': 'There’s already an account with this email. Try logging in instead.',

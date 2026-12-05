@@ -325,7 +325,7 @@ export const api = {
   today: (date: ISODate) => request<Today>('GET', `/today${qs({ date })}`),
 
   // Auth
-  register: (data: { email: string; password: string; display_name: string }) =>
+  register: (data: { email: string; password: string }) =>
     request<User>('POST', '/auth/register', data),
   login: (data: { email: string; password: string }) => request<User>('POST', '/auth/login', data),
   logout: () => request<void>('POST', '/auth/logout'),
