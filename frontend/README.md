@@ -55,11 +55,18 @@ src/
     toast.tsx         Toast notifications (with Undo actions)
     icons.tsx         Inline SVG icon set (one stroke style) + tally brand mark
     Avatar.tsx        User picture or initials
+  onboarding/
+    strings.ts        Every string of the welcome flow + Language and region settings (to translate)
+    options.ts        Country codes, languages, goals, starter-habit suggestions, browser defaults
+    fields.tsx        Language / country / timezone / goal pickers (welcome + Settings)
+    RegionSettings.tsx Settings card: language, country, goals
   pages/
     TodayPage.tsx     Today's habits + pending tasks, points, perfect day
     HabitsPage.tsx    Habit list, create/edit, archive/restore
     TasksPage.tsx     Task list with filter, create/edit, complete, delete
     AuthPages.tsx     Login and register
+    WelcomePage.tsx   /welcome: language, name, country + timezone, goals, starter habits, done.
+                      Logged-in users with onboarded=false are always sent here first.
     ProfilePage.tsx   Avatar editor, profile, stats, 365-day activity heatmap
     SettingsPage.tsx  Profile fields, timezone, week start, reminder, email/password,
                       sessions, export, log out, delete account
@@ -70,4 +77,5 @@ src/
     layout.css        App frame, bottom tabs (phone) / sidebar (desktop)
     components.css    Buttons, rows, check boxes, tally, forms, sheet, toast...
     pages.css         Page-specific styles (Today, Habits, Tasks, auth, Profile, Settings)
+    welcome.css       Welcome flow and the shared pickers
 ```

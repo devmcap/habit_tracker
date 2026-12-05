@@ -70,6 +70,20 @@ export type TaskStatus = 'pending' | 'done' | 'all'
 /** 0 = weeks start on Monday, 6 = on Sunday. */
 export type WeekStart = 0 | 6
 
+/** UI languages the app supports (BCP 47 primary tags). */
+export type Language = 'es' | 'en'
+
+/** What the user wants the app for (fixed set, see backend schemas.GOALS). */
+export type Goal =
+  | 'health'
+  | 'fitness'
+  | 'productivity'
+  | 'learning'
+  | 'mindfulness'
+  | 'finances'
+  | 'relationships'
+  | 'other'
+
 export interface User {
   id: number
   email: string
@@ -83,6 +97,13 @@ export interface User {
   /** `HH:MM:SS` */
   reminder_time: string
   week_starts_on: WeekStart
+  /** ISO 3166-1 alpha-2 (e.g. "ES"), or null. */
+  country: string | null
+  /** null = follow the browser language. */
+  language: Language | null
+  goals: Goal[]
+  /** False until the welcome flow (/welcome) is completed. */
+  onboarded: boolean
   created_at: string
 }
 
@@ -94,6 +115,18 @@ export interface UserUpdate {
   reminder_enabled?: boolean
   reminder_time?: string
   week_starts_on?: WeekStart
+  country?: string | null
+  language?: Language | null
+  goals?: Goal[]
+}
+
+export interface OnboardingIn {
+  display_name: string
+  country: string | null
+  language: Language
+  timezone: string
+  goals: Goal[]
+  starter_habits?: HabitCreate[]
 }
 
 export interface SessionInfo {
@@ -276,6 +309,7 @@ export const api = {
   // Account
   me: () => request<User>('GET', '/me'),
   updateMe: (data: UserUpdate) => request<User>('PATCH', '/me', data),
+  completeOnboarding: (data: OnboardingIn) => request<User>('POST', '/me/onboarding', data),
   uploadAvatar: (image: Blob, filename: string) => {
     const form = new FormData()
     form.append('file', image, filename)

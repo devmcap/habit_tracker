@@ -5,6 +5,7 @@ import { useAuth, useMe } from '../auth'
 import { ChevronLeftIcon, DownloadIcon, LogoutIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
+import { RegionSettings } from '../onboarding/RegionSettings'
 
 export default function SettingsPage() {
   const { logout } = useAuth()
@@ -23,6 +24,7 @@ export default function SettingsPage() {
 
       <ProfileSection />
       <PreferencesSection />
+      <RegionSettings />
       <EmailSection />
       <PasswordSection />
       <SessionsSection />

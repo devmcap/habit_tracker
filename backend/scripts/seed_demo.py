@@ -78,6 +78,10 @@ def seed() -> None:
             reminder_enabled=True,
             reminder_time=dt.time(8, 0),
             week_starts_on=0,
+            country="ES",
+            language="es",
+            goals=["health", "fitness", "learning", "mindfulness"],
+            onboarded_at=local_noon(start - dt.timedelta(days=2), tz),
             created_at=local_noon(start - dt.timedelta(days=2), tz),
         )
         db.add(user)

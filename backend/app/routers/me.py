@@ -69,6 +69,30 @@ def update_me(payload: schemas.UserUpdate, user: CurrentUser, db: DbSession):
     return user_out(user)
 
 
+@router.post("/onboarding", response_model=schemas.UserOut)
+def complete_onboarding(payload: schemas.OnboardingIn, user: CurrentUser, db: DbSession):
+    """Save the welcome form, create the chosen starter habits and mark the user onboarded.
+
+    Only once: a second call answers 409 so a double submit cannot duplicate habits.
+    Afterwards the same fields are edited with PATCH /me.
+    """
+    if user.onboarded_at is not None:
+        raise HTTPException(status_code=409, detail="Onboarding is already complete")
+    user.display_name = payload.display_name
+    user.country = payload.country
+    user.language = payload.language
+    user.timezone = payload.timezone
+    user.goals = payload.goals
+    for habit in payload.starter_habits:
+        db.add(
+            models.Habit(user_id=user.id, name=habit.name, weekdays=habit.weekdays, difficulty=habit.difficulty)
+        )
+    user.onboarded_at = models.utcnow()
+    db.commit()
+    db.refresh(user)
+    return user_out(user)
+
+
 # ---------- Avatar ----------
 
 

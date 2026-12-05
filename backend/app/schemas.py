@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from app.countries import COUNTRY_CODES
+
 Difficulty = Literal["easy", "medium", "hard"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 TaskName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -159,6 +161,47 @@ def normalize_username(value: str | None) -> str | None:
     return handle
 
 
+# ---------- Welcome form: country, language, goals ----------
+
+LANGUAGES = ("es", "en")
+Language = Literal["es", "en"]
+GOALS = ("health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other")
+Goal = Literal["health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other"]
+MAX_STARTER_HABITS = 8
+
+
+def normalize_country(value: str | None) -> str | None:
+    """ISO 3166-1 alpha-2, stored uppercase; an empty value clears it."""
+    if value is None:
+        return None
+    code = value.strip().upper()
+    if code == "":
+        return None
+    if code not in COUNTRY_CODES:
+        raise ValueError("Unknown country code (use ISO 3166-1 alpha-2, e.g. ES)")
+    return code
+
+
+def normalize_language(value: str | None) -> str | None:
+    """Accept any case and a region subtag ("es-ES" -> "es"); only supported languages."""
+    if value is None:
+        return None
+    primary = value.strip().replace("_", "-").split("-")[0].lower()
+    if primary == "":
+        return None
+    if primary not in LANGUAGES:
+        raise ValueError(f"Unsupported language (one of: {', '.join(LANGUAGES)})")
+    return primary
+
+
+def normalize_goals(value: list[str] | None) -> list[str] | None:
+    """Unique, in the fixed GOALS order (Literal already rejected unknown ones)."""
+    if value is None:
+        return None
+    chosen = set(value)
+    return [g for g in GOALS if g in chosen]
+
+
 class RegisterIn(BaseModel):
     email: str
     password: Password
@@ -187,6 +230,13 @@ class UserOut(BaseModel):
     reminder_enabled: bool
     reminder_time: dt.time
     week_starts_on: WeekStart
+    # ISO 3166-1 alpha-2 or null.
+    country: str | None
+    # "es" | "en", or null = follow the browser.
+    language: Language | None
+    goals: list[Goal]
+    # False until the welcome flow is done (POST /me/onboarding).
+    onboarded: bool
     created_at: dt.datetime
 
 
@@ -198,16 +248,45 @@ class UserUpdate(BaseModel):
     reminder_enabled: bool | None = None
     reminder_time: dt.time | None = None
     week_starts_on: WeekStart | None = None
+    country: str | None = None  # empty string or explicit null clears it
+    language: str | None = None  # explicit null = follow the browser
+    goals: list[Goal] | None = None
 
     _username = field_validator("username")(normalize_username)
     _timezone = field_validator("timezone")(lambda v: None if v is None else validate_timezone(v))
+    _country = field_validator("country")(normalize_country)
+    _language = field_validator("language")(normalize_language)
+    _goals = field_validator("goals")(normalize_goals)
 
     @model_validator(mode="after")
     def no_nulls(self) -> "UserUpdate":
         _reject_explicit_nulls(
             self,
-            ("display_name", "bio", "timezone", "reminder_enabled", "reminder_time", "week_starts_on"),
+            ("display_name", "bio", "timezone", "reminder_enabled", "reminder_time", "week_starts_on", "goals"),
         )
+        return self
+
+
+class OnboardingIn(BaseModel):
+    """The welcome flow, submitted once at the end. Country and goals may be skipped."""
+
+    display_name: DisplayName
+    country: str | None = None
+    language: str
+    timezone: str
+    goals: list[Goal] = Field(default_factory=list)
+    starter_habits: list[HabitCreate] = Field(default_factory=list, max_length=MAX_STARTER_HABITS)
+
+    _country = field_validator("country")(normalize_country)
+    _language = field_validator("language")(normalize_language)
+    _timezone = field_validator("timezone")(validate_timezone)
+    _goals = field_validator("goals")(normalize_goals)
+
+    @model_validator(mode="after")
+    def language_required(self) -> "OnboardingIn":
+        # normalize_language maps "" to None; here a choice is required.
+        if self.language is None:
+            raise ValueError("language is required")
         return self
 
 
