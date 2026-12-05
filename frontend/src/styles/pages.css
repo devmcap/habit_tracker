@@ -66,7 +66,6 @@
 
 .daycount__main strong {
   font-weight: 700;
-  font-stretch: var(--narrow);
   font-size: var(--fs-xl);
 }
 
@@ -159,7 +158,6 @@
 }
 
 .perfect-banner strong {
-  font-stretch: var(--narrow);
   font-weight: 700;
 }
 

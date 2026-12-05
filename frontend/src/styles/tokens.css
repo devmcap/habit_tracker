@@ -31,10 +31,8 @@
 }
 
 :root {
-  /* Type: one family, two widths. Normal width for everything you read or
-     tap; a narrow cut (--narrow) for headings and the big figures, so dates,
-     points and streaks read like entries in a ledger. Figures that change or
-     line up use tabular-nums. */
+  /* Use standard-width Instrument Sans for text and a narrower cut for
+     standalone figures. Figures that change or line up use tabular-nums. */
   --font: 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --narrow: 80%;
   --track-display: -0.015em; /* 36px and up */
