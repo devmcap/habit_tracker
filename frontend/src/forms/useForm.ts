@@ -6,11 +6,12 @@
 // - Server-side errors (FastAPI 422 lists, 409 conflicts, ...) are mapped onto fields when possible.
 
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent } from 'react'
-import { ApiError, errorMessage } from '../api'
-import { fieldErrors } from './messages'
+import { ApiError } from '../api'
+import { useLocale } from '../i18n/LocaleProvider'
+import { fieldErrors, type ValidationMessage } from './messages'
 import { compact } from './rules'
 
-export type FieldErrors<V> = Partial<Record<keyof V & string, string>>
+export type FieldErrors<V> = Partial<Record<keyof V & string, ValidationMessage>>
 
 type StringKeys<V> = { [K in keyof V & string]: V[K] extends string ? K : never }[keyof V & string]
 
@@ -19,18 +20,17 @@ export interface ServerErrorMap<V> {
   /** API body field -> form field, when the names differ (e.g. `new_email` -> `email`). */
   fields?: Partial<Record<string, keyof V & string>>
   /** Status code -> [field, message] to show under a field, or a message for the whole form. */
-  status?: Partial<Record<number, readonly [keyof V & string, string] | string>>
+  status?: Partial<Record<number, readonly [keyof V & string, ValidationMessage] | ValidationMessage>>
 }
 
 interface ValidationIssue {
   loc?: (string | number)[]
-  msg?: string
   type?: string
   ctx?: { min_length?: number; max_length?: number }
 }
 
 /** Our own wording for a pydantic issue; the server's text only as a last resort. */
-function describeIssue(issue: ValidationIssue): string {
+function describeIssue(issue: ValidationIssue): ValidationMessage {
   const min = issue.ctx?.min_length
   const max = issue.ctx?.max_length
   switch (issue.type) {
@@ -42,8 +42,6 @@ function describeIssue(issue: ValidationIssue): string {
     case 'string_too_long':
     case 'too_long':
       return max ? fieldErrors.tooLong(max) : fieldErrors.invalid
-    case 'value_error':
-      return issue.msg?.replace(/^Value error,\s*/, '') || fieldErrors.invalid
     default:
       return fieldErrors.invalid
   }
@@ -53,15 +51,15 @@ export function mapServerError<V>(
   err: unknown,
   values: V,
   map: ServerErrorMap<V> = {},
-): { fields: FieldErrors<V>; form: string | null } {
+): { fields: FieldErrors<V>; message?: ValidationMessage; error?: unknown } {
   const fields: FieldErrors<V> = {}
   if (err instanceof ApiError) {
     const byStatus = map.status?.[err.status]
-    if (typeof byStatus === 'string') return { fields, form: byStatus }
-    if (byStatus) {
+    if (byStatus && typeof byStatus === 'object' && !('key' in byStatus)) {
       fields[byStatus[0]] = byStatus[1]
-      return { fields, form: null }
+      return { fields }
     }
+    if (byStatus) return { fields, message: byStatus }
     if (err.status === 422 && Array.isArray(err.detail)) {
       let unmatched = false
       for (const issue of err.detail as ValidationIssue[]) {
@@ -74,10 +72,10 @@ export function mapServerError<V>(
         if (field && !fields[field]) fields[field] = describeIssue(issue)
         else if (!field) unmatched = true
       }
-      if (Object.keys(fields).length > 0) return { fields, form: unmatched ? err.message : null }
+      if (Object.keys(fields).length > 0) return { fields, error: unmatched ? err : undefined }
     }
   }
-  return { fields, form: errorMessage(err) }
+  return { fields, error: err }
 }
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -94,12 +92,14 @@ export function useForm<V extends Record<string, unknown>>({
   validate,
 }: {
   initial: V
-  validate: (values: V) => Partial<Record<keyof V & string, string | null | undefined>>
+  validate: (values: V) => Partial<Record<keyof V & string, ValidationMessage | null | undefined>>
 }) {
+  const { t, errorMessage } = useLocale()
+  const translate = (message: ValidationMessage) => typeof message === 'string' ? t(message) : t(message.key, message.values)
   const formId = useId()
   const [values, setValues] = useState<V>(initial)
   const [errors, setErrors] = useState<FieldErrors<V>>({})
-  const [formError, setFormError] = useState<string | null>(null)
+  const [formError, setFormError] = useState<Omit<ReturnType<typeof mapServerError<V>>, 'fields'> | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   const valuesRef = useRef(values)
@@ -175,7 +175,7 @@ export function useForm<V extends Record<string, unknown>>({
   /** Show server-side problems under their fields (or above the button when they don't belong to one). */
   const fail = (err: unknown, map?: ServerErrorMap<V>) => {
     const mapped = mapServerError(err, valuesRef.current, map)
-    setFormError(mapped.form)
+    setFormError({ message: mapped.message, error: mapped.error })
     if (Object.keys(mapped.fields).length > 0) {
       pendingFocus.current = true
       setErrors((prev) => ({ ...prev, ...mapped.fields }))
@@ -216,5 +216,14 @@ export function useForm<V extends Record<string, unknown>>({
     attempted.current = false
   }
 
-  return { values, errors, formError, submitting, setValue, blur, holdBlur, id, input, handleSubmit, fail, reset, setFormError }
+  const translatedErrors: Partial<Record<keyof V & string, string>> = {}
+  for (const key of Object.keys(errors) as (keyof V & string)[]) {
+    const message = errors[key]
+    if (message) translatedErrors[key] = translate(message)
+  }
+  const translatedFormError = formError?.message
+    ? translate(formError.message)
+    : formError?.error !== undefined ? errorMessage(formError.error) : null
+
+  return { values, errors: translatedErrors, formError: translatedFormError, submitting, setValue, blur, holdBlur, id, input, handleSubmit, fail, reset }
 }

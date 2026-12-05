@@ -55,6 +55,15 @@ def test_onboarding_saves_profile_and_starter_habits(client):
     ]
 
 
+@pytest.mark.parametrize(("country", "week_start"), [("US", 6), ("EG", 5), ("MV", 4)])
+def test_onboarding_persists_regional_week_start(client, country, week_start):
+    response = client.post(
+        "/me/onboarding", json=ONBOARDING | {"country": country, "week_starts_on": week_start}
+    )
+    assert response.status_code == 200
+    assert client.get("/me").json()["week_starts_on"] == week_start
+
+
 def test_onboarding_minimal_and_only_once(client):
     body = {"display_name": "Ana", "language": "en", "timezone": "UTC"}
     me = client.post("/me/onboarding", json=body).json()

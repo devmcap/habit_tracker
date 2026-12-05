@@ -130,7 +130,7 @@ _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
-WeekStart = Literal[0, 6]
+WeekStart = Literal[0, 4, 5, 6]
 
 
 def normalize_email(value: str) -> str:
@@ -277,6 +277,7 @@ class OnboardingIn(BaseModel):
     language: str
     timezone: str
     goals: list[Goal] = Field(default_factory=list)
+    week_starts_on: WeekStart | None = None
     starter_habits: list[HabitCreate] = Field(default_factory=list, max_length=MAX_STARTER_HABITS)
 
     _country = field_validator("country")(normalize_country)

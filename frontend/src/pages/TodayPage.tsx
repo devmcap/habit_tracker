@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, errorMessage, NetworkError, type Task, type Today, type TodayHabit } from '../api'
+import { api, ApiError, NetworkError, type Task, type Today, type TodayHabit } from '../api'
 import { PlusIcon, TallyMark, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { CheckBox, EmptyState, ErrorNotice, SkeletonList, Tally, Unavailable } from '../components/ui'
@@ -14,23 +14,33 @@ import {
   todayISO,
   toLocalISODate,
 } from '../dates'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
+import { Field } from '../forms/Field'
+import { fieldErrors } from '../forms/messages'
+import { useForm } from '../forms/useForm'
 import { useReloadSignal } from '../reload'
 
 export default function TodayPage() {
   const toast = useToast()
   const reloadSignal = useReloadSignal()
+  const l = useLocale()
+  const { t, rich, errorMessage } = l
+  useDocumentTitle('nav.today')
 
   const [date, setDate] = useState(todayISO)
   const [data, setData] = useState<Today | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  // Kept as the raw error so it is translated at render time (and re-translated on a language switch).
+  const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [justDone, setJustDone] = useState<Set<number>>(new Set())
   const [celebrate, setCelebrate] = useState(false)
   // Tasks completed from this screen today, kept visible so they can be undone.
   const [completedHere, setCompletedHere] = useState<Task[]>([])
-  const [newTask, setNewTask] = useState('')
-  const [adding, setAdding] = useState(false)
+  const taskForm = useForm({
+    initial: { name: '' },
+    validate: ({ name }) => ({ name: name.trim() ? null : fieldErrors.taskNameRequired }),
+  })
 
   const wasPerfect = useRef<boolean | null>(null)
 
@@ -53,7 +63,7 @@ export default function TodayPage() {
         }
         wasPerfect.current = today.perfect_day
       } catch (err) {
-        setError(err instanceof NetworkError ? null : errorMessage(err))
+        setError(err instanceof NetworkError ? null : err)
       } finally {
         setLoading(false)
       }
@@ -138,10 +148,10 @@ export default function TodayPage() {
       try {
         await api.completeHabit(habit.id, yesterday)
         toast({
-          message: `“${habit.name}” marked done for yesterday, +${habit.points} points`,
+          message: t('today.markedYesterday', { name: habit.name, points: habit.points }),
           kind: 'success',
           action: {
-            label: 'Undo',
+            label: t('common.undo'),
             onClick: () => {
               void api
                 .uncompleteHabit(habit.id, yesterday)
@@ -165,7 +175,7 @@ export default function TodayPage() {
       try {
         const updated = await api.updateTask(task.id, { done: true })
         setCompletedHere((list) => [{ ...updated, done: true }, ...list.filter((t) => t.id !== task.id)])
-        toast({ message: `Done, +${updated.points} points`, kind: 'success' })
+        toast({ message: t('common.donePoints', { points: updated.points }), kind: 'success' })
         await load({ silent: true })
       } catch (err) {
         if (!(err instanceof NetworkError)) toast({ message: errorMessage(err), kind: 'error' })
@@ -183,23 +193,13 @@ export default function TodayPage() {
       }
     })
 
-  const addTask = async (e: FormEvent) => {
-    e.preventDefault()
-    const name = newTask.trim()
-    if (!name || adding) return
-    setAdding(true)
-    try {
-      await api.createTask({ name, due_date: date, difficulty: 'medium' })
-      setNewTask('')
-      await load({ silent: true })
-    } catch (err) {
-      if (!(err instanceof NetworkError)) toast({ message: errorMessage(err), kind: 'error' })
-    } finally {
-      setAdding(false)
-    }
-  }
+  const addTask = taskForm.handleSubmit(async ({ name }) => {
+    await api.createTask({ name: name.trim(), due_date: date, difficulty: 'medium' })
+    taskForm.reset()
+    await load({ silent: true })
+  })
 
-  const { weekday, rest } = formatLongDate(parseLocalISODate(date))
+  const { weekday, rest } = formatLongDate(parseLocalISODate(date), l)
 
   const yesterdayWeekday = apiWeekday(addDays(parseLocalISODate(date), -1))
   const yesterdayISO = toLocalISODate(addDays(parseLocalISODate(date), -1))
@@ -230,23 +230,21 @@ export default function TodayPage() {
         <p className="today__date">{rest}</p>
       </header>
 
-      <section className={`daycount${perfect ? ' is-perfect' : ''}`} aria-label="Today’s progress">
+      <section className={`daycount${perfect ? ' is-perfect' : ''}`} aria-label={t('today.progress')}>
         <div className="daycount__tally">
           {data && totalItems > 0 ? (
             <Tally done={doneItems} total={totalItems} height={44} />
           ) : (
-            <span className="daycount__none">{data ? 'Nothing scheduled' : ' '}</span>
+            <span className="daycount__none">{data ? t('today.nothingScheduled') : ' '}</span>
           )}
         </div>
         <div className="daycount__text">
           <p className="daycount__main">
             {data ? (
               totalItems === 0 ? (
-                'A free day'
+                t('today.freeDay')
               ) : (
-                <>
-                  <strong>{doneItems}</strong> of {totalItems} done
-                </>
+                rich('today.doneOfTotal', { done: doneItems, total: totalItems })
               )
             ) : (
               ' '
@@ -256,31 +254,29 @@ export default function TodayPage() {
             {!data ? (
               ' '
             ) : perfect ? (
-              <mark className="highlight">Perfect day, bonus earned</mark>
+              <mark className="highlight">{t('today.perfectBonus')}</mark>
             ) : left > 0 ? (
-              `${left} more for a perfect day`
+              t('today.moreForPerfect', { count: left })
             ) : (
-              'Perfect day'
+              t('today.perfect')
             )}
           </p>
         </div>
         <p className="daycount__points">
           <span className="daycount__points-value" key={data?.total_points}>
-            {data ? data.total_points.toLocaleString() : '–'}
+            {data ? l.number(data.total_points) : '–'}
           </span>
-          <span className="daycount__points-label">points</span>
+          <span className="daycount__points-label">{t('common.pointsWord', { count: data?.total_points ?? 0 })}</span>
         </p>
       </section>
 
-      {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+      {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
 
       <section className="block" aria-labelledby="today-habits">
         <div className="block__head">
-          <h2 id="today-habits">Habits</h2>
+          <h2 id="today-habits">{t('today.habits')}</h2>
           {habits.length > 0 && (
-            <span className="block__meta">
-              {habitsDone} of {habits.length}
-            </span>
+            <span className="block__meta">{t('today.habitsCount', { done: habitsDone, total: habits.length })}</span>
           )}
         </div>
 
@@ -290,11 +286,11 @@ export default function TodayPage() {
           <Unavailable onRetry={() => void load()} />
         ) : habits.length === 0 ? (
           <EmptyState
-            title="No habits scheduled today"
-            body="Habits you plan for this weekday show up here."
+            title={t('today.noHabitsTitle')}
+            body={t('today.noHabitsBody')}
             action={
               <Link className="btn btn--secondary" to="/habits">
-                <PlusIcon size={18} /> Create a habit
+                <PlusIcon size={18} /> {t('today.createHabit')}
               </Link>
             }
           />
@@ -321,7 +317,7 @@ export default function TodayPage() {
                       <span className="row__name">{h.name}</span>
                       <span className="row__meta">
                         <span className={h.current_streak > 0 ? 'streak is-on' : 'streak'}>
-                          {streakText(h.current_streak)}
+                          {streakText(h.current_streak, l)}
                         </span>
                       </span>
                     </span>
@@ -337,7 +333,7 @@ export default function TodayPage() {
                       onClick={() => void markYesterday(h)}
                       disabled={busy.has(`y${h.id}`)}
                     >
-                      <UndoIcon size={16} /> Did it yesterday? Mark it done
+                      <UndoIcon size={16} /> {t('today.markYesterday')}
                     </button>
                   )}
                 </li>
@@ -349,28 +345,35 @@ export default function TodayPage() {
 
       <section className="block" aria-labelledby="today-tasks">
         <div className="block__head">
-          <h2 id="today-tasks">Tasks</h2>
-          {pendingTasks.length > 0 && <span className="block__meta">{pendingTasks.length} to do</span>}
+          <h2 id="today-tasks">{t('today.tasks')}</h2>
+          {pendingTasks.length > 0 && <span className="block__meta">{t('today.toDo', { count: pendingTasks.length })}</span>}
         </div>
 
-        <form className="quick-add" onSubmit={addTask} noValidate>
-          <input
-            type="text"
-            value={newTask}
-            onChange={(e) => setNewTask(e.target.value)}
-            placeholder="Add a task for today"
-            aria-label="New task for today"
-            maxLength={200}
-          />
-          <button type="submit" className="quick-add__btn" disabled={!newTask.trim() || adding} aria-label="Add task">
-            <PlusIcon size={20} />
-          </button>
+        <form noValidate onSubmit={(e) => void addTask(e)} onPointerDownCapture={taskForm.holdBlur}>
+          <Field id={taskForm.id('name')} label={t('today.addLabel')} required error={taskForm.errors.name}>
+            {(aria) => (
+              <div className="quick-add">
+                <input
+                  type="text"
+                  {...taskForm.input('name')}
+                  {...aria}
+                  placeholder={t('today.addPlaceholder')}
+                  maxLength={200}
+                  required
+                />
+                <button type="submit" className="quick-add__btn" disabled={taskForm.submitting} aria-label={t('today.addButton')}>
+                  <PlusIcon size={20} />
+                </button>
+              </div>
+            )}
+          </Field>
+          {taskForm.formError && <ErrorNotice message={taskForm.formError} />}
         </form>
 
         {loading && !data ? (
           <SkeletonList rows={2} />
         ) : !data ? null : pendingTasks.length === 0 && doneTasks.length === 0 ? (
-          <p className="quiet-note">No tasks for today. Add one above if something comes up.</p>
+          <p className="quiet-note">{t('today.noTasks')}</p>
         ) : (
           <ul className="rows">
             {pendingTasks.map((t) => (
@@ -387,6 +390,7 @@ export default function TodayPage() {
 }
 
 function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle: () => void }) {
+  const l = useLocale()
   const overdue = task.overdue && !task.done
   return (
     <li className={`row task-row${task.done ? ' is-done' : ''}${overdue ? ' is-overdue' : ''}`}>
@@ -395,7 +399,7 @@ function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle
         className="row__toggle"
         role="checkbox"
         aria-checked={task.done}
-        aria-label={task.done ? `Mark “${task.name}” as not done` : `Complete “${task.name}”`}
+        aria-label={l.t(task.done ? 'task.markNotDone' : 'task.complete', { name: task.name })}
         onClick={onToggle}
         disabled={busy}
       >
@@ -405,7 +409,7 @@ function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle
             <span className="strike">{task.name}</span>
           </span>
           <span className="row__meta">
-            <span className={overdue ? 'due is-overdue' : 'due'}>{dueLabel(task.due_date, overdue)}</span>
+            <span className={overdue ? 'due is-overdue' : 'due'}>{dueLabel(task.due_date, overdue, l)}</span>
           </span>
         </span>
         <span className="row__points">+{task.points}</span>
@@ -416,12 +420,11 @@ function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle
 
 /** Shown for a moment when the last item of the day is checked off. */
 function PerfectDayBanner() {
+  const { rich } = useLocale()
   return (
     <div className="perfect-banner" aria-hidden>
       <TallyMark size={22} />
-      <span>
-        <strong>Perfect day.</strong> Everything done, bonus points added.
-      </span>
+      <span>{rich('today.perfectBanner')}</span>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { Difficulty, ISODate } from './api'
+import type { Localizer } from './i18n/LocaleProvider'
 
 /** Format a Date as the user's LOCAL calendar date (never UTC). */
 export function toLocalISODate(d: Date): ISODate {
@@ -33,58 +34,45 @@ export function apiWeekday(d: Date): number {
   return (d.getDay() + 6) % 7
 }
 
-export const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
-export const WEEKDAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const
-
 /** API weekday indexes (0 = Monday) in display order for a week starting on `weekStartsOn`. */
 export function orderedWeekdays(weekStartsOn: number): number[] {
   return Array.from({ length: 7 }, (_, i) => (weekStartsOn + i) % 7)
 }
 
-export function describeWeekdays(days: number[]): string {
-  const sorted = [...days].sort((a, b) => a - b)
-  const key = sorted.join(',')
-  if (key === '0,1,2,3,4,5,6') return 'Every day'
-  if (key === '0,1,2,3,4') return 'Weekdays'
-  if (key === '5,6') return 'Weekends'
-  return sorted.map((d) => WEEKDAY_SHORT[d] ?? '?').join(', ')
+/** "Every day", "Weekdays", "Weekends", or the days listed in the user's week order. */
+export function describeWeekdays(days: number[], l: Localizer): string {
+  const key = [...days].sort((a, b) => a - b).join(',')
+  if (key === '0,1,2,3,4,5,6') return l.t('weekdays.everyDay')
+  if (key === '0,1,2,3,4') return l.t('weekdays.weekdays')
+  if (key === '5,6') return l.t('weekdays.weekends')
+  const names = orderedWeekdays(l.weekStartsOn)
+    .filter((d) => days.includes(d))
+    .map((d) => l.weekday(d, 'short'))
+  return new Intl.ListFormat(l.locale, { type: 'unit', style: 'short' }).format(names)
 }
 
-export function formatLongDate(d: Date): { weekday: string; rest: string } {
+/** "Saturday" + "December 5" (order and wording follow the locale). */
+export function formatLongDate(d: Date, l: Localizer): { weekday: string; rest: string } {
   return {
-    weekday: d.toLocaleDateString(undefined, { weekday: 'long' }),
-    rest: d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }),
+    weekday: l.capitalize(l.date(d, { weekday: 'long' })),
+    rest: l.date(d, { month: 'long', day: 'numeric' }),
   }
 }
 
-/** Human label for a due date relative to today: "Today", "Tomorrow", "Dec 9"... */
-export function describeDueDate(due: ISODate): string {
+/** Sentence for a task's due date: "Due today", "Was due yesterday", "Due Dec 9", "No due date". */
+export function dueLabel(due: ISODate | null, overdue: boolean, l: Localizer): string {
+  if (!due) return l.t('due.none')
   const today = parseLocalISODate(todayISO())
   const date = parseLocalISODate(due)
   const diff = Math.round((date.getTime() - today.getTime()) / 86_400_000)
-  if (diff === 0) return 'Today'
-  if (diff === 1) return 'Tomorrow'
-  if (diff === -1) return 'Yesterday'
-  const sameYear = date.getFullYear() === today.getFullYear()
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  })
-}
-
-/** Sentence for a task's due date: "Due today", "Was due yesterday", "Due Dec 9", "No due date". */
-export function dueLabel(due: ISODate | null, overdue: boolean): string {
-  if (!due) return 'No due date'
-  const described = describeDueDate(due)
-  const relative = /^(Today|Tomorrow|Yesterday)$/.test(described) ? described.toLowerCase() : described
-  return overdue ? `Was due ${relative}` : `Due ${relative}`
+  const when = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff === -1 ? 'yesterday' : 'other'
+  const formatted = l.date(date, { dateStyle: 'short' })
+  return l.t(overdue ? 'due.overdue' : 'due.upcoming', { when, date: formatted })
 }
 
 /** "6-day streak", or a nudge when there is none. */
-export function streakText(count: number): string {
-  if (count <= 0) return 'No streak yet'
-  return count === 1 ? '1-day streak' : `${count}-day streak`
+export function streakText(count: number, l: Localizer): string {
+  return count <= 0 ? l.t('streak.none') : l.t('streak.days', { count })
 }
 
 /** Points proposal from the product doc (D4); the API's `points` field is authoritative. */

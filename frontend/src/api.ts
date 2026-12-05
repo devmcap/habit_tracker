@@ -67,8 +67,8 @@ export type TaskUpdate = Partial<TaskCreate> & { done?: boolean }
 
 export type TaskStatus = 'pending' | 'done' | 'all'
 
-/** 0 = weeks start on Monday, 6 = on Sunday. */
-export type WeekStart = 0 | 6
+/** First day of the week, with Monday indexed as 0. */
+export type WeekStart = 0 | 4 | 5 | 6
 
 /** UI languages the app supports (BCP 47 primary tags). */
 export type Language = 'es' | 'en'
@@ -146,6 +146,7 @@ export interface OnboardingIn {
   language: Language
   timezone: string
   goals: Goal[]
+  week_starts_on?: WeekStart
   starter_habits?: HabitCreate[]
 }
 

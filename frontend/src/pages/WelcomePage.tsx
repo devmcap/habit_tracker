@@ -4,7 +4,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import { api, errorMessage, type Goal, type Language } from '../api'
+import { api, type Goal, type Language } from '../api'
 import { useAuth, useMe } from '../auth'
 import { ChevronLeftIcon, TallyMark } from '../components/icons'
 import { CheckBox, DifficultyStrokes, ErrorNotice, Tally } from '../components/ui'
@@ -12,27 +12,30 @@ import { describeWeekdays } from '../dates'
 import { CountryPicker, GoalPicker, LanguagePicker, RequiredMark, TimezoneSelect } from '../onboarding/fields'
 import {
   browserCountry,
-  browserLanguage,
   deviceTimezone,
-  starterHabitName,
   suggestStarterHabits,
+  type StarterHabitId,
 } from '../onboarding/options'
-import { welcomeStrings as t, type StarterHabitId } from '../onboarding/strings'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
+import { detectRegion, regionWeekStart } from '../i18n/locale'
 
 const STEPS = ['language', 'name', 'country', 'goals', 'habits'] as const
 type Step = (typeof STEPS)[number] | 'done'
 
 export default function WelcomePage() {
   const user = useMe()
+  const l = useLocale()
+  const { t, errorMessage, setWelcomeLocale } = l
+  useDocumentTitle(null)
   const { setUser } = useAuth()
   const navigate = useNavigate()
   // Decided once: finishing the flow flips `onboarded`, but we still want the "done" screen.
   const [alreadyOnboarded] = useState(user.onboarded)
 
   const [step, setStep] = useState<Step>('language')
-  const [language, setLanguage] = useState<Language>(user.language ?? browserLanguage())
+  const [language, setLanguage] = useState<Language>(l.language)
   const [name, setName] = useState(user.display_name)
-  const [nameError, setNameError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState(false)
   const [country, setCountry] = useState<string | null>(user.country ?? browserCountry())
   const [timezone, setTimezone] = useState(deviceTimezone())
   const [goals, setGoals] = useState<Goal[]>(user.goals)
@@ -48,10 +51,11 @@ export default function WelcomePage() {
   const suggestions = useMemo(() => suggestStarterHabits(goals), [goals])
   const chosenHabits = suggestions.filter((h) => !unticked.has(h.id))
 
-  // The choice shows in the page language right away; the i18n layer translates the strings.
   useEffect(() => {
-    document.documentElement.lang = language
-  }, [language])
+    if (!alreadyOnboarded) setWelcomeLocale({ language, country })
+  }, [alreadyOnboarded, country, language, setWelcomeLocale])
+
+  useEffect(() => () => setWelcomeLocale(null), [setWelcomeLocale])
 
   // Move focus to the new question so screen readers announce it.
   useEffect(() => {
@@ -76,8 +80,9 @@ export default function WelcomePage() {
         country,
         language,
         timezone,
+        week_starts_on: regionWeekStart(country ?? detectRegion(), language),
         goals,
-        starter_habits: starter.map((h) => ({ name: starterHabitName(h.id), weekdays: h.weekdays, difficulty: h.difficulty })),
+        starter_habits: starter.map((h) => ({ name: t(`welcome.starterHabits.${h.id}`), weekdays: h.weekdays, difficulty: h.difficulty })),
       })
       setCreated(starter.length)
       setStep('done')
@@ -92,7 +97,7 @@ export default function WelcomePage() {
   const next = (e: FormEvent) => {
     e.preventDefault()
     if (step === 'name' && name.trim() === '') {
-      setNameError(t.name.errorEmpty)
+      setNameError(true)
       nameInputRef.current?.focus()
       return
     }
@@ -114,12 +119,12 @@ export default function WelcomePage() {
         <div className="welcome__done">
           <Tally done={5} total={5} height={64} />
           <h1 className="welcome__title" ref={titleRef} tabIndex={-1}>
-            {t.done.title(name.trim())}
+            {t('welcome.done.title', { name: name.trim() })}
           </h1>
-          <p className="welcome__lead">{t.done.lead}</p>
-          <p className="welcome__note">{created > 0 ? t.done.habitsCreated(created) : t.done.noHabits}</p>
+          <p className="welcome__lead">{t('welcome.done.lead')}</p>
+          <p className="welcome__note">{created > 0 ? t('welcome.done.habitsCreated', { count: created }) : t('welcome.done.noHabits')}</p>
           <button type="button" className="btn btn--primary btn--block" onClick={() => navigate('/', { replace: true })}>
-            {t.done.cta}
+            {t('welcome.done.cta')}
           </button>
         </div>
       </WelcomeFrame>
@@ -133,7 +138,7 @@ export default function WelcomePage() {
       <div className="welcome__top">
         {index > 0 ? (
           <button type="button" className="text-btn welcome__back" onClick={() => goTo(index - 1)} disabled={busy}>
-            <ChevronLeftIcon size={18} /> {t.back}
+            <ChevronLeftIcon size={18} /> {t('welcome.back')}
           </button>
         ) : (
           <span />
@@ -144,25 +149,25 @@ export default function WelcomePage() {
           aria-valuemin={1}
           aria-valuemax={STEPS.length}
           aria-valuenow={index + 1}
-          aria-valuetext={t.progress(index + 1, STEPS.length)}
+          aria-valuetext={t('welcome.progress', { step: index + 1, total: STEPS.length })}
         >
           <Tally done={index + 1} total={STEPS.length} height={26} />
-          <span className="welcome__step">{t.progress(index + 1, STEPS.length)}</span>
+          <span className="welcome__step">{t('welcome.progress', { step: index + 1, total: STEPS.length })}</span>
         </div>
       </div>
 
       <form className="welcome__form" noValidate onSubmit={next}>
         {step === 'language' && (
-          <Question titleId={ids.title} titleRef={titleRef} title={t.language.title} lead={t.language.lead}>
+          <Question titleId={ids.title} titleRef={titleRef} title={t('welcome.language.title')} lead={t('welcome.language.lead')}>
             <LanguagePicker value={language} onChange={setLanguage} labelledBy={ids.title} />
           </Question>
         )}
 
         {step === 'name' && (
-          <Question titleId={ids.title} titleRef={titleRef} title={t.name.title} lead={t.name.lead}>
+          <Question titleId={ids.title} titleRef={titleRef} title={t('welcome.name.title')} lead={t('welcome.name.lead')}>
             <div className="field">
               <label className="field__label" htmlFor={ids.name}>
-                {t.name.label} <RequiredMark />
+                {t('welcome.name.label')} <RequiredMark />
               </label>
               <input
                 id={ids.name}
@@ -176,47 +181,47 @@ export default function WelcomePage() {
                 aria-describedby={nameError ? ids.nameError : undefined}
                 onChange={(e) => {
                   setName(e.target.value)
-                  if (nameError && e.target.value.trim()) setNameError(null)
+                  if (nameError && e.target.value.trim()) setNameError(false)
                 }}
               />
               {nameError && (
                 <span id={ids.nameError} className="field__hint field__hint--error">
-                  {nameError}
+                  {t('welcome.name.errorEmpty')}
                 </span>
               )}
             </div>
-            <p className="hint">{t.requiredNote}</p>
+            <p className="hint">{t('welcome.requiredNote')}</p>
           </Question>
         )}
 
         {step === 'country' && (
-          <Question titleId={ids.title} titleRef={titleRef} title={t.country.title} lead={t.country.lead}>
+          <Question titleId={ids.title} titleRef={titleRef} title={t('welcome.country.title')} lead={t('welcome.country.lead')}>
             <div className="field">
               <span className="field__label" id={ids.country}>
-                {t.country.label}
+                {t('welcome.country.label')}
               </span>
               <CountryPicker value={country} onChange={setCountry} lang={language} labelledBy={ids.country} />
             </div>
             <div className="field">
               <label className="field__label" htmlFor={ids.timezone}>
-                {t.country.timezoneLabel} <RequiredMark />
+                {t('welcome.country.timezoneLabel')} <RequiredMark />
               </label>
               <TimezoneSelect id={ids.timezone} value={timezone} onChange={setTimezone} />
-              <span className="field__hint">{t.country.timezoneHint}</span>
+              <span className="field__hint">{t('welcome.country.timezoneHint')}</span>
             </div>
           </Question>
         )}
 
         {step === 'goals' && (
-          <Question titleId={ids.title} titleRef={titleRef} title={t.goals.title} lead={t.goals.lead}>
+          <Question titleId={ids.title} titleRef={titleRef} title={t('welcome.goals.title')} lead={t('welcome.goals.lead')}>
             <GoalPicker value={goals} onChange={setGoals} labelledBy={ids.title} />
           </Question>
         )}
 
         {step === 'habits' && (
-          <Question titleId={ids.title} titleRef={titleRef} title={t.habits.title} lead={t.habits.lead}>
+          <Question titleId={ids.title} titleRef={titleRef} title={t('welcome.habits.title')} lead={t('welcome.habits.lead')}>
             {suggestions.length === 0 ? (
-              <p className="hint">{t.habits.none}</p>
+              <p className="hint">{t('welcome.habits.none')}</p>
             ) : (
               <>
                 <div className="choice-list" role="group" aria-labelledby={ids.title}>
@@ -240,8 +245,8 @@ export default function WelcomePage() {
                       >
                         <CheckBox shape="square" />
                         <span className="choice__text">
-                          <span className="choice__label">{starterHabitName(h.id)}</span>
-                          <span className="choice__hint">{describeWeekdays(h.weekdays)}</span>
+                          <span className="choice__label">{t(`welcome.starterHabits.${h.id}`)}</span>
+                          <span className="choice__hint">{describeWeekdays(h.weekdays, l)}</span>
                         </span>
                         <DifficultyStrokes difficulty={h.difficulty} />
                       </button>
@@ -249,7 +254,7 @@ export default function WelcomePage() {
                   })}
                 </div>
                 <p className="hint" aria-live="polite">
-                  {t.habits.count(chosenHabits.length)}
+                  {t('welcome.habits.count', { count: chosenHabits.length })}
                 </p>
               </>
             )}
@@ -261,11 +266,11 @@ export default function WelcomePage() {
         <div className="welcome__actions">
           {optional && (
             <button type="button" className="btn btn--secondary" onClick={skip} disabled={busy}>
-              {t.skip}
+              {t('welcome.skip')}
             </button>
           )}
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {step === 'habits' ? (busy ? t.finishing : t.finish) : t.next}
+            {step === 'habits' ? (busy ? t('welcome.finishing') : t('welcome.finish')) : t('welcome.next')}
           </button>
         </div>
       </form>

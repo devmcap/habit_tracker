@@ -729,6 +729,16 @@ select:focus-visible {
   color: var(--on-pen);
 }
 
+.segmented--compact {
+  border-width: 1px;
+}
+
+.segmented--compact .segmented__opt {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
 .segmented--difficulty .segmented__opt {
   min-height: 72px;
   gap: 4px;

@@ -88,6 +88,8 @@ def complete_onboarding(payload: schemas.OnboardingIn, user: CurrentUser, db: Db
     user.language = payload.language
     user.timezone = payload.timezone
     user.goals = payload.goals
+    if payload.week_starts_on is not None:
+        user.week_starts_on = payload.week_starts_on
     for habit in payload.starter_habits:
         db.add(
             models.Habit(user_id=user.id, name=habit.name, weekdays=habit.weekdays, difficulty=habit.difficulty)

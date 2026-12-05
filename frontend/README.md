@@ -40,7 +40,8 @@ For local testing without real credentials, start the backend with `AUTH_DEV_PRO
 
 | Command           | What it does                                         |
 | ----------------- | ---------------------------------------------------- |
-| `npm run build`   | Type-check (`tsc -b`) and build to `dist/`           |
+| `npm run build`   | Check catalogs, type-check (`tsc -b`), build to `dist/` |
+| `npm run check:i18n` | Check every catalog has the same keys, arguments and tags as `en` |
 | `npm run preview` | Serve the production build locally                   |
 | `npm run lint`    | Lint with oxlint                                     |
 
@@ -54,6 +55,15 @@ src/
   image.ts            Client-side avatar crop (square) + resize (256 px) to WebP/JPEG
   dates.ts            Local-date helpers (always local YYYY-MM-DD, never UTC)
   reload.ts           "Backend is back" signal so pages reload after an outage
+  i18n/
+    LocaleProvider.tsx  useLocale(): t(), rich(), number/date/weekday formatting, week start,
+                        setLanguage/setCountry; useDocumentTitle()
+    locale.ts         Language/region detection, locale tag, week start per country, catalog list
+    format.ts         Tiny ICU MessageFormat subset (args, plural, select, <b> tags)
+    errors.ts         Maps API/network/image errors to translated messages
+    LanguageSwitcher.tsx  Language buttons (Settings and login/register)
+    messages/en.ts    English catalog: source of truth for keys
+    messages/es.ts    Spanish catalog (typed as `Catalog`, so keys must match)
   App.tsx             Routes, auth guard, shell (tab navigation + avatar), offline banner
   components/
     ui.tsx            Sheet (dialog), pickers, badges, empty/loading states
@@ -62,7 +72,6 @@ src/
     Avatar.tsx        User picture or initials
     SocialButtons.tsx Provider buttons (brand logos/colours), GET /auth/providers, error texts
   onboarding/
-    strings.ts        Every string of the welcome flow + Language and region settings (to translate)
     options.ts        Country codes, languages, goals, starter-habit suggestions, browser defaults
     fields.tsx        Language / country / timezone / goal pickers (welcome + Settings)
     RegionSettings.tsx Settings card: language, country, goals
@@ -88,3 +97,23 @@ src/
     welcome.css       Welcome flow and the shared pickers
     social.css        Provider buttons (official brand colours), "or" divider, connected accounts
 ```
+
+## Languages and regional formats
+
+Every user-facing string lives in `src/i18n/messages/*.ts`; components call `useLocale().t(key, values)`.
+Messages use a small ICU subset: `{name}`, `{count, plural, one {# day} other {# days}}`, `{x, select, … other {…}}`
+and `<b>…</b>` (rendered by `rich()`). Numbers passed as values are formatted for the locale.
+
+- **Language**: the account's `language` (from `GET /me`), else the choice saved in this browser
+  (`localStorage["streaks.locale"]`, set by the switchers), else the first supported browser language, else English.
+- **Region**: the account's `country`, else the region of the first browser language.
+- **Formatting**: short dates and standalone numbers use the country's conventions. Weekday and month names use the selected UI language.
+- **Week start**: onboarding sets it from the country. Changing the country in Settings updates the week start when it still matches the previous country's default. Preferences lets the user override it.
+
+### Adding a language
+
+1. Copy `src/i18n/messages/es.ts` to `<code>.ts`, export it typed as `Catalog`, and translate every value.
+2. Register it in `CATALOGS` in `src/i18n/locale.ts` and add the code to `Language` in `src/api.ts`
+   (and to the backend's accepted languages).
+3. Run `npm run check:i18n` (also part of `npm run build`): it fails on missing/extra keys, or when a
+   translation uses different `{arguments}` or tags than English.

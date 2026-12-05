@@ -60,7 +60,7 @@ Users: me and a small group of friends. Each user only sees their own data.
 
 - Social features (seeing friends' progress, leaderboards).
 - Native mobile app.
-- Login with providers other than Google (GitHub, Apple...).
+- Login with providers beyond Google, Apple and Facebook (for example, GitHub).
 - Password reset (planned right after MVP, once email sending exists).
 - Habits with targets other than "done / not done" (for example "drink 2 L of water").
 
@@ -79,6 +79,6 @@ Users: me and a small group of friends. Each user only sees their own data.
 | API | Python, FastAPI |
 | Database | PostgreSQL, SQLAlchemy, Alembic |
 | Tests | pytest |
-| Auth | Email/password + Google sign-in (OAuth 2.0 / OpenID Connect) |
+| Auth | Email/password + Google, Apple and Facebook sign-in (OAuth 2.0 / OpenID Connect) |
 | Frontend | React (Vite) with TypeScript |
 | Deploy | Docker on a host reachable over HTTPS |

@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { AlertIcon } from '../components/icons'
-import { formText } from './messages'
+import { useLocale } from '../i18n/LocaleProvider'
 
 /** ARIA wiring a control needs to point at its error and hint. */
 export interface ControlAria {
@@ -35,6 +35,7 @@ export function Field({
   group?: boolean
   children: ReactElement<ControlAria> | ((aria: ControlAria) => ReactNode)
 }) {
+  const { t } = useLocale()
   const labelId = `${id}-label`
   const hintId = hint ? `${id}-hint` : undefined
   const errorId = error ? `${id}-error` : undefined
@@ -50,8 +51,8 @@ export function Field({
         </span>
       )}
       {/* A native `required` attribute announces it on inputs; groups need it spelled out. */}
-      {required && group && <span className="visually-hidden"> ({formText.required})</span>}
-      {optional && <span className="muted"> {formText.optional}</span>}
+      {required && group && <span className="visually-hidden"> ({t('form.requiredLabel')})</span>}
+      {optional && <span className="muted"> {t('common.optional')}</span>}
     </>
   )
 
@@ -118,9 +119,10 @@ export function FieldError({ id, message }: { id: string; message?: string }) {
 
 /** "* Required" key shown at the top of forms that mark fields. Screen readers get `required` from each control. */
 export function RequiredLegend() {
+  const { t } = useLocale()
   return (
     <p className="form__legend" aria-hidden>
-      <span className="field__req">*</span> {formText.requiredLegend}
+      <span className="field__req">*</span> {t('form.requiredLegend')}
     </p>
   )
 }

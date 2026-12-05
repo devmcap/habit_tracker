@@ -1,7 +1,10 @@
 // Data behind the welcome flow: countries, languages, goals and starter habits.
 
 import type { Difficulty, Goal, Language } from '../api'
-import { welcomeStrings, type StarterHabitId } from './strings'
+import type { MessageKey } from '../i18n/LocaleProvider'
+
+type StarterHabitKey = Extract<MessageKey, `welcome.starterHabits.${string}`>
+export type StarterHabitId = StarterHabitKey extends `welcome.starterHabits.${infer Id}` ? Id : never
 
 /** ISO 3166-1 alpha-2 codes; same list as backend/app/countries.py (which validates them). */
 export const COUNTRY_CODES: readonly string[] = `
@@ -177,8 +180,4 @@ export function suggestStarterHabits(goals: Goal[]): StarterHabit[] {
     }
   }
   return picks
-}
-
-export function starterHabitName(id: StarterHabitId): string {
-  return welcomeStrings.starterHabits[id]
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, errorMessage, NetworkError, type Difficulty, type Habit } from '../api'
+import { api, NetworkError, type Difficulty, type Habit } from '../api'
 import { ArchiveIcon, EditIcon, PlusIcon, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import {
@@ -13,8 +13,8 @@ import {
   WeekSchedule,
   WeekdayPicker,
 } from '../components/ui'
-import { useMe } from '../auth'
 import { describeWeekdays } from '../dates'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { useReloadSignal } from '../reload'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors } from '../forms/messages'
@@ -28,10 +28,11 @@ export default function HabitsPage() {
   const reloadSignal = useReloadSignal()
   const [habits, setHabits] = useState<Habit[] | null>(null)
   const [showArchived, setShowArchived] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
-  const { week_starts_on: weekStartsOn } = useMe()
+  const { t, errorMessage, weekStartsOn } = useLocale()
+  useDocumentTitle('habits.title')
 
   const load = useCallback(async () => {
     try {
@@ -40,7 +41,7 @@ export default function HabitsPage() {
       setError(null)
     } catch (err) {
       setFailed(err instanceof NetworkError)
-      setError(err instanceof NetworkError ? null : errorMessage(err))
+      setError(err instanceof NetworkError ? null : err)
     }
   }, [showArchived])
 
@@ -53,11 +54,11 @@ export default function HabitsPage() {
       if (archived) await api.archiveHabit(habit.id)
       else await api.updateHabit(habit.id, { archived: false })
       toast({
-        message: archived ? `Archived “${habit.name}”` : `Restored “${habit.name}”`,
+        message: t(archived ? 'habits.archived' : 'habits.restored', { name: habit.name }),
         kind: 'success',
         action: archived
           ? {
-              label: 'Undo',
+              label: t('common.undo'),
               onClick: () => void api.updateHabit(habit.id, { archived: false }).then(load),
             }
           : undefined,
@@ -75,29 +76,32 @@ export default function HabitsPage() {
     <div className="page">
       <header className="page__head">
         <div>
-          <h1>Habits</h1>
+          <h1>{t('habits.title')}</h1>
           <p className="page__lede">
             {habits === null || active.length === 0
-              ? 'The things you want to do again and again.'
-              : `${active.length} active, longest streak ${Math.max(...active.map((h) => h.current_streak))} days`}
+              ? t('habits.ledeEmpty')
+              : t('habits.ledeSummary', {
+                  active: active.length,
+                  streak: Math.max(...active.map((h) => h.current_streak)),
+                })}
           </p>
         </div>
         <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
-          <PlusIcon size={18} /> New habit
+          <PlusIcon size={18} /> {t('habits.new')}
         </button>
       </header>
 
-      {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+      {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
 
       {habits === null ? (
         failed ? <Unavailable onRetry={() => void load()} /> : <SkeletonList rows={4} />
       ) : active.length === 0 ? (
         <EmptyState
-          title="No habits yet"
-          body="Start with something small you can do on most days, like reading ten pages."
+          title={t('habits.emptyTitle')}
+          body={t('habits.emptyBody')}
           action={
             <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
-              <PlusIcon size={18} /> Create a habit
+              <PlusIcon size={18} /> {t('habits.createCta')}
             </button>
           }
         />
@@ -118,12 +122,12 @@ export default function HabitsPage() {
       <label className="switch-row">
         <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
         <span className="switch" aria-hidden />
-        Show archived habits
+        {t('habits.showArchived')}
       </label>
 
       {showArchived && habits !== null && (
         archived.length === 0 ? (
-          <p className="quiet-note">No archived habits.</p>
+          <p className="quiet-note">{t('habits.noArchived')}</p>
         ) : (
           <ul className="rows rows--habits rows--archived">
             {archived.map((h) => (
@@ -134,7 +138,7 @@ export default function HabitsPage() {
       )}
 
       <Sheet
-        title={editing?.mode === 'edit' ? 'Edit habit' : 'New habit'}
+        title={t(editing?.mode === 'edit' ? 'habits.edit' : 'habits.new')}
         open={editing !== null}
         onClose={() => setEditing(null)}
       >
@@ -144,7 +148,7 @@ export default function HabitsPage() {
             initial={editing.mode === 'edit' ? editing.habit : undefined}
             onSaved={async (saved, isNew) => {
               setEditing(null)
-              toast({ message: isNew ? `Created “${saved.name}”` : 'Habit saved', kind: 'success' })
+              toast({ message: isNew ? t('habits.created', { name: saved.name }) : t('habits.saved'), kind: 'success' })
               await load()
             }}
           />
@@ -167,43 +171,45 @@ function HabitItem({
   onArchive?: () => void
   onRestore?: () => void
 }) {
+  const l = useLocale()
+  const { t } = l
   return (
     <li className={`habit-item${habit.archived ? ' is-archived' : ''}`}>
       <div className="habit-item__main">
         <h3 className="habit-item__name">{habit.name}</h3>
         <p className="habit-item__schedule">
           <WeekSchedule days={habit.weekdays} weekStartsOn={weekStartsOn} />
-          <span className="habit-item__days">{describeWeekdays(habit.weekdays)}</span>
+          <span className="habit-item__days">{describeWeekdays(habit.weekdays, l)}</span>
         </p>
         <p className="habit-item__difficulty">
           <DifficultyLabel difficulty={habit.difficulty} points={habit.points} />
         </p>
       </div>
-      <div className="habit-item__streak" aria-label={`Current streak ${habit.current_streak} days, best ${habit.best_streak}`}>
+      <div className="habit-item__streak" aria-label={t('habits.streakLabel', { current: habit.current_streak, best: habit.best_streak })}>
         <span className={`habit-item__count${habit.current_streak > 0 ? ' is-on' : ''}`} aria-hidden>
           {habit.current_streak}
         </span>
         <span className="habit-item__unit" aria-hidden>
-          {habit.current_streak === 1 ? 'day' : 'days'}
+          {t('habits.dayUnit', { count: habit.current_streak })}
         </span>
         <span className="habit-item__best" aria-hidden>
-          best {habit.best_streak}
+          {t('habits.best', { count: habit.best_streak })}
         </span>
       </div>
       <div className="habit-item__actions">
         {onEdit && (
-          <button type="button" className="icon-btn" aria-label={`Edit ${habit.name}`} onClick={onEdit}>
+          <button type="button" className="icon-btn" aria-label={t('habits.editLabel', { name: habit.name })} onClick={onEdit}>
             <EditIcon size={20} />
           </button>
         )}
         {onArchive && (
-          <button type="button" className="icon-btn" aria-label={`Archive ${habit.name}`} onClick={onArchive}>
+          <button type="button" className="icon-btn" aria-label={t('habits.archiveLabel', { name: habit.name })} onClick={onArchive}>
             <ArchiveIcon size={20} />
           </button>
         )}
         {onRestore && (
           <button type="button" className="btn btn--secondary btn--sm" onClick={onRestore}>
-            <UndoIcon size={16} /> Restore
+            <UndoIcon size={16} /> {t('habits.restore')}
           </button>
         )}
       </div>
@@ -218,7 +224,7 @@ function HabitForm({
   initial?: Habit
   onSaved: (habit: Habit, isNew: boolean) => void | Promise<void>
 }) {
-  const { week_starts_on: weekStartsOn } = useMe()
+  const { t, weekStartsOn } = useLocale()
   const form = useForm({
     initial: {
       name: initial?.name ?? '',
@@ -240,11 +246,11 @@ function HabitForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
       <RequiredLegend />
-      <Field id={form.id('name')} label="Name" required error={form.errors.name}>
-        <input type="text" {...form.input('name')} placeholder="e.g. Read 10 pages" maxLength={100} autoFocus required />
+      <Field id={form.id('name')} label={t('common.name')} required error={form.errors.name}>
+        <input type="text" {...form.input('name')} placeholder={t('habits.namePlaceholder')} maxLength={100} autoFocus required />
       </Field>
 
-      <Field id={form.id('weekdays')} label="Repeat on" required group error={form.errors.weekdays}>
+      <Field id={form.id('weekdays')} label={t('habits.repeatOn')} required group error={form.errors.weekdays}>
         <WeekdayPicker
           value={form.values.weekdays}
           onChange={(days) => form.setValue('weekdays', days)}
@@ -253,14 +259,14 @@ function HabitForm({
       </Field>
 
       <div className="field">
-        <span className="field__label">Difficulty</span>
+        <span className="field__label">{t('difficulty.label')}</span>
         <DifficultyPicker value={form.values.difficulty} onChange={(d) => form.setValue('difficulty', d)} />
       </div>
 
       {form.formError && <ErrorNotice message={form.formError} />}
 
       <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
-        {form.submitting ? 'Saving…' : initial ? 'Save changes' : 'Create habit'}
+        {form.submitting ? t('common.saving') : initial ? t('common.saveChanges') : t('habits.create')}
       </button>
     </form>
   )

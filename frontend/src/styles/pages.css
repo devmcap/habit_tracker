@@ -356,8 +356,16 @@
   margin: 0 auto;
 }
 
-.auth__brand {
+.auth__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
   margin-bottom: var(--s-10);
+}
+
+.auth__brand {
+  margin: 0;
 }
 
 .auth__title {

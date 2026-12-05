@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, socialLoginUrl, type AuthProvider } from '../api'
 
+import { useLocale, type Localizer } from '../i18n/LocaleProvider'
+
 /* Brand marks, drawn from each provider's official logo. Colours follow the brand
    guidelines (Google "G" full colour, Apple and Facebook marks in the button's text
    colour), so they are not themed like the app's own icons. */
@@ -94,24 +96,24 @@ export function useProviders(): AuthProvider[] {
 }
 
 /** Human message for `?error=<code>` after a provider redirect. */
-export function socialErrorMessage(code: string, providerName: string): string {
+export function socialErrorMessage(code: string, providerName: string, t: Localizer['t']): string {
   switch (code) {
     case 'access_denied':
-      return `${providerName} sign-in was cancelled.`
+      return t('social.cancelled', { provider: providerName })
     case 'invalid_state':
-      return 'That sign-in took too long or was started in another tab. Please try again.'
+      return t('social.invalidState')
     case 'email_in_use':
-      return `There’s already an account with your ${providerName} email. Log in with your password, then connect ${providerName} in Settings.`
+      return t('social.emailInUse', { provider: providerName })
     case 'email_missing':
-      return `${providerName} didn’t share an email address with us. Allow access to your email and try again.`
+      return t('social.emailMissing', { provider: providerName })
     case 'identity_in_use':
-      return `That ${providerName} account is already connected to another user.`
+      return t('social.identityInUse', { provider: providerName })
     case 'provider_already_linked':
-      return `Your account is already connected to a different ${providerName} account. Use that one, or your password.`
+      return t('social.alreadyLinked', { provider: providerName })
     case 'not_configured':
-      return `${providerName} sign-in isn’t available right now.`
+      return t('social.unavailable', { provider: providerName })
     default:
-      return `We couldn’t sign you in with ${providerName}. Please try again.`
+      return t('social.failed', { provider: providerName })
   }
 }
 
@@ -121,6 +123,7 @@ export function providerName(id: string): string {
 
 /** "Continue with …" buttons, following each provider's button guidelines. */
 export function SocialButtons({ providers, next }: { providers: AuthProvider[]; next: string }) {
+  const { t } = useLocale()
   if (providers.length === 0) return null
   return (
     <>
@@ -130,13 +133,13 @@ export function SocialButtons({ providers, next }: { providers: AuthProvider[]; 
             <span className="social-btn__logo">
               <ProviderLogo provider={p.id} size={p.id === 'apple' ? 20 : 18} />
             </span>
-            <span className="social-btn__label">Continue with {p.name}</span>
-            {p.id === 'dev' && <span className="tag">local only</span>}
+            <span className="social-btn__label">{t('social.continue', { provider: p.name })}</span>
+            {p.id === 'dev' && <span className="tag">{t('social.localOnly')}</span>}
           </a>
         ))}
       </div>
       <div className="or-divider" role="separator">
-        <span>or</span>
+        <span>{t('social.or')}</span>
       </div>
     </>
   )

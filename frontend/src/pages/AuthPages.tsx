@@ -8,13 +8,16 @@ import { ErrorNotice } from '../components/ui'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors, formErrors } from '../forms/messages'
 import { checkEmail, checkNewPassword, isBlank } from '../forms/rules'
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { useForm } from '../forms/useForm'
 
 /** Error from a failed provider redirect (`/login?error=access_denied&provider=google`). */
 function useSocialError(): string | null {
+  const { t } = useLocale()
   const [params] = useSearchParams()
   const code = params.get('error')
-  return code ? socialErrorMessage(code, providerName(params.get('provider') ?? '')) : null
+  return code ? socialErrorMessage(code, providerName(params.get('provider') ?? ''), t) : null
 }
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
@@ -24,13 +27,17 @@ function useRedirectTarget(): string {
 }
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  const { t } = useLocale()
   return (
     <div className="auth">
       <div className="auth__inner">
-        <p className="wordmark auth__brand">
-          <TallyMark size={28} />
-          Streaks
-        </p>
+        <div className="auth__top">
+          <p className="wordmark auth__brand">
+            <TallyMark size={28} />
+            {t('app.name')}
+          </p>
+          <LanguageSwitcher compact />
+        </div>
         <h1 className="auth__title">{title}</h1>
         <p className="auth__subtitle">{subtitle}</p>
         {children}
@@ -40,6 +47,8 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
 }
 
 export function LoginPage() {
+  const { t } = useLocale()
+  useDocumentTitle('auth.loginTitle')
   const { user, setUser } = useAuth()
   const location = useLocation()
   const target = useRedirectTarget()
@@ -65,26 +74,26 @@ export function LoginPage() {
   )
 
   return (
-    <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
+    <AuthShell title={t('auth.loginTitle')} subtitle={t('auth.loginSubtitle')}>
       {socialError && !form.formError && <ErrorNotice message={socialError} />}
       <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
         <RequiredLegend />
-        <Field id={form.id('email')} label="Email" required error={form.errors.email}>
+        <Field id={form.id('email')} label={t('common.email')} required error={form.errors.email}>
           <input type="email" autoComplete="email" {...form.input('email')} required autoFocus />
         </Field>
-        <Field id={form.id('password')} label="Password" required error={form.errors.password}>
+        <Field id={form.id('password')} label={t('common.password')} required error={form.errors.password}>
           <input type="password" autoComplete="current-password" {...form.input('password')} required />
         </Field>
         {form.formError && <ErrorNotice message={form.formError} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
-          {form.submitting ? 'Logging in…' : 'Log in'}
+          {form.submitting ? t('auth.loginBusy') : t('auth.loginSubmit')}
         </button>
       </form>
       <p className="auth__switch">
-        New here?{' '}
+        {t('auth.newHere')}{' '}
         <Link to="/register" state={location.state}>
-          Create an account
+          {t('auth.createAccountLink')}
         </Link>
       </p>
     </AuthShell>
@@ -92,6 +101,8 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const { t } = useLocale()
+  useDocumentTitle('auth.registerTitle')
   const { user, setUser } = useAuth()
   const location = useLocation()
   const target = useRedirectTarget()
@@ -116,34 +127,34 @@ export function RegisterPage() {
   )
 
   return (
-    <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
+    <AuthShell title={t('auth.registerTitle')} subtitle={t('auth.registerSubtitle')}>
       <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
         <RequiredLegend />
-        <Field id={form.id('display_name')} label="Your name" required error={form.errors.display_name}>
+        <Field id={form.id('display_name')} label={t('auth.yourName')} required error={form.errors.display_name}>
           <input type="text" autoComplete="name" {...form.input('display_name')} maxLength={50} required autoFocus />
         </Field>
-        <Field id={form.id('email')} label="Email" required error={form.errors.email}>
+        <Field id={form.id('email')} label={t('common.email')} required error={form.errors.email}>
           <input type="email" autoComplete="email" {...form.input('email')} required />
         </Field>
         <Field
           id={form.id('password')}
-          label="Password"
+          label={t('common.password')}
           required
-          hint={form.errors.password ? undefined : 'At least 8 characters.'}
+          hint={form.errors.password ? undefined : t('auth.passwordHint')}
           error={form.errors.password}
         >
           <input type="password" autoComplete="new-password" {...form.input('password')} minLength={8} required />
         </Field>
         {form.formError && <ErrorNotice message={form.formError} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
-          {form.submitting ? 'Creating account…' : 'Create account'}
+          {form.submitting ? t('auth.registerBusy') : t('auth.registerSubmit')}
         </button>
       </form>
       <p className="auth__switch">
-        Already have an account?{' '}
+        {t('auth.haveAccount')}{' '}
         <Link to="/login" state={location.state}>
-          Log in
+          {t('auth.loginLink')}
         </Link>
       </p>
     </AuthShell>

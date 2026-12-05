@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, errorMessage, NetworkError, type Difficulty, type Task, type TaskStatus } from '../api'
+import { api, NetworkError, type Difficulty, type Task, type TaskStatus } from '../api'
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { CheckBox, DifficultyLabel, DifficultyPicker, EmptyState, ErrorNotice, Sheet, SkeletonList, Unavailable } from '../components/ui'
 import { addDays, dueLabel, todayISO, toLocalISODate } from '../dates'
+import { useDocumentTitle, useLocale, type MessageKey } from '../i18n/LocaleProvider'
 import { useReloadSignal } from '../reload'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors } from '../forms/messages'
@@ -12,10 +13,10 @@ import { useForm } from '../forms/useForm'
 
 type Editing = { mode: 'create' } | { mode: 'edit'; task: Task } | null
 
-const FILTERS: { value: TaskStatus; label: string }[] = [
-  { value: 'pending', label: 'Pending' },
-  { value: 'done', label: 'Done' },
-  { value: 'all', label: 'All' },
+const FILTERS: { value: TaskStatus; label: MessageKey }[] = [
+  { value: 'pending', label: 'tasks.filterPending' },
+  { value: 'done', label: 'tasks.filterDone' },
+  { value: 'all', label: 'tasks.filterAll' },
 ]
 
 export default function TasksPage() {
@@ -23,10 +24,12 @@ export default function TasksPage() {
   const reloadSignal = useReloadSignal()
   const [status, setStatus] = useState<TaskStatus>('pending')
   const [tasks, setTasks] = useState<Task[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
   const [busy, setBusy] = useState<Set<number>>(new Set())
+  const { t, errorMessage } = useLocale()
+  useDocumentTitle('tasks.title')
 
   const load = useCallback(async () => {
     try {
@@ -35,7 +38,7 @@ export default function TasksPage() {
       setError(null)
     } catch (err) {
       setFailed(err instanceof NetworkError)
-      setError(err instanceof NetworkError ? null : errorMessage(err))
+      setError(err instanceof NetworkError ? null : err)
     }
   }, [status])
 
@@ -64,9 +67,9 @@ export default function TasksPage() {
       const updated = await api.updateTask(task.id, { done: !task.done })
       if (updated.done) {
         toast({
-          message: `Done, +${updated.points} points`,
+          message: t('common.donePoints', { points: updated.points }),
           kind: 'success',
-          action: { label: 'Undo', onClick: () => void api.updateTask(task.id, { done: false }).then(load) },
+          action: { label: t('common.undo'), onClick: () => void api.updateTask(task.id, { done: false }).then(load) },
         })
       }
       await load()
@@ -75,7 +78,7 @@ export default function TasksPage() {
   const remove = (task: Task) =>
     run(task, async () => {
       await api.deleteTask(task.id)
-      toast({ message: `Deleted “${task.name}”`, kind: 'info' })
+      toast({ message: t('tasks.deleted', { name: task.name }), kind: 'info' })
       await load()
     })
 
@@ -83,15 +86,15 @@ export default function TasksPage() {
     <div className="page">
       <header className="page__head">
         <div>
-          <h1>Tasks</h1>
-          <p className="page__lede">One-off things to get done, with or without a date.</p>
+          <h1>{t('tasks.title')}</h1>
+          <p className="page__lede">{t('tasks.lede')}</p>
         </div>
         <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
-          <PlusIcon size={18} /> New task
+          <PlusIcon size={18} /> {t('tasks.new')}
         </button>
       </header>
 
-      <div className="tabs" role="tablist" aria-label="Filter tasks">
+      <div className="tabs" role="tablist" aria-label={t('tasks.filterLabel')}>
         {FILTERS.map((f) => (
           <button
             key={f.value}
@@ -106,25 +109,25 @@ export default function TasksPage() {
               }
             }}
           >
-            {f.label}
+            {t(f.label)}
           </button>
         ))}
       </div>
 
-      {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+      {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
 
       {tasks === null ? (
         failed ? <Unavailable onRetry={() => void load()} /> : <SkeletonList rows={4} />
       ) : tasks.length === 0 ? (
         status === 'done' ? (
-          <EmptyState title="Nothing completed yet" body="Tasks you finish are listed here." />
+          <EmptyState title={t('tasks.emptyDoneTitle')} body={t('tasks.emptyDoneBody')} />
         ) : (
           <EmptyState
-            title={status === 'pending' ? 'Nothing left to do' : 'No tasks yet'}
-            body={status === 'pending' ? 'Add a task when something comes up.' : 'Add the first thing you need to get done.'}
+            title={t(status === 'pending' ? 'tasks.emptyPendingTitle' : 'tasks.emptyAllTitle')}
+            body={t(status === 'pending' ? 'tasks.emptyPendingBody' : 'tasks.emptyAllBody')}
             action={
               <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
-                <PlusIcon size={18} /> New task
+                <PlusIcon size={18} /> {t('tasks.new')}
               </button>
             }
           />
@@ -144,14 +147,14 @@ export default function TasksPage() {
         </ul>
       )}
 
-      <Sheet title={editing?.mode === 'edit' ? 'Edit task' : 'New task'} open={editing !== null} onClose={() => setEditing(null)}>
+      <Sheet title={t(editing?.mode === 'edit' ? 'tasks.edit' : 'tasks.new')} open={editing !== null} onClose={() => setEditing(null)}>
         {editing && (
           <TaskForm
             key={editing.mode === 'edit' ? editing.task.id : 'new'}
             initial={editing.mode === 'edit' ? editing.task : undefined}
             onSaved={async (saved, isNew) => {
               setEditing(null)
-              toast({ message: isNew ? `Added “${saved.name}”` : 'Task saved', kind: 'success' })
+              toast({ message: isNew ? t('tasks.added', { name: saved.name }) : t('tasks.saved'), kind: 'success' })
               await load()
             }}
           />
@@ -174,6 +177,8 @@ function TaskItem({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const l = useLocale()
+  const { t } = l
   const [confirming, setConfirming] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -196,7 +201,7 @@ function TaskItem({
         className="row__toggle"
         role="checkbox"
         aria-checked={task.done}
-        aria-label={task.done ? `Mark “${task.name}” as not done` : `Complete “${task.name}”`}
+        aria-label={t(task.done ? 'task.markNotDone' : 'task.complete', { name: task.name })}
         onClick={onToggle}
         disabled={busy}
       >
@@ -206,23 +211,23 @@ function TaskItem({
             <span className="strike">{task.name}</span>
           </span>
           <span className="row__meta">
-            <span className={overdue ? 'due is-overdue' : 'due'}>{dueLabel(task.due_date, overdue)}</span>
+            <span className={overdue ? 'due is-overdue' : 'due'}>{dueLabel(task.due_date, overdue, l)}</span>
             <DifficultyLabel difficulty={task.difficulty} points={task.points} />
           </span>
         </span>
       </button>
       <div className="row__actions">
-        <button type="button" className="icon-btn" aria-label={`Edit ${task.name}`} onClick={onEdit}>
+        <button type="button" className="icon-btn" aria-label={t('tasks.editLabel', { name: task.name })} onClick={onEdit}>
           <EditIcon size={20} />
         </button>
         <button
           type="button"
           className={`icon-btn${confirming ? ' icon-btn--confirm' : ''}`}
-          aria-label={confirming ? `Confirm delete ${task.name}` : `Delete ${task.name}`}
+          aria-label={t(confirming ? 'tasks.confirmDeleteLabel' : 'tasks.deleteLabel', { name: task.name })}
           onClick={askDelete}
           disabled={busy}
         >
-          {confirming ? <span className="confirm-label">Delete?</span> : <TrashIcon size={20} />}
+          {confirming ? <span className="confirm-label">{t('tasks.confirmDelete')}</span> : <TrashIcon size={20} />}
         </button>
       </div>
     </li>
@@ -236,6 +241,7 @@ function TaskForm({
   initial?: Task
   onSaved: (task: Task, isNew: boolean) => void | Promise<void>
 }) {
+  const { t } = useLocale()
   const form = useForm({
     initial: {
       name: initial?.name ?? '',
@@ -263,34 +269,34 @@ function TaskForm({
   return (
     <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
       <RequiredLegend />
-      <Field id={form.id('name')} label="Name" required error={form.errors.name}>
-        <input type="text" {...form.input('name')} placeholder="e.g. Call the dentist" maxLength={200} autoFocus required />
+      <Field id={form.id('name')} label={t('common.name')} required error={form.errors.name}>
+        <input type="text" {...form.input('name')} placeholder={t('tasks.namePlaceholder')} maxLength={200} autoFocus required />
       </Field>
 
-      <Field id={form.id('due_date')} label="Due date" optional error={form.errors.due_date}>
+      <Field id={form.id('due_date')} label={t('tasks.dueDate')} optional error={form.errors.due_date}>
         {(aria) => (
           <>
             <div className="date-row">
               <input type="date" {...form.input('due_date')} {...aria} />
               {dueDate && (
-                <button type="button" className="icon-btn" aria-label="Clear due date" onClick={() => setDueDate('')}>
+                <button type="button" className="icon-btn" aria-label={t('tasks.clearDueDate')} onClick={() => setDueDate('')}>
                   <CloseIcon size={18} />
                 </button>
               )}
             </div>
             <div className="presets">
               <button type="button" className={`preset${dueDate === today ? ' is-on' : ''}`} onClick={() => setDueDate(today)}>
-                Today
+                {t('tasks.presetToday')}
               </button>
               <button
                 type="button"
                 className={`preset${dueDate === tomorrow ? ' is-on' : ''}`}
                 onClick={() => setDueDate(tomorrow)}
               >
-                Tomorrow
+                {t('tasks.presetTomorrow')}
               </button>
               <button type="button" className={`preset${dueDate === '' ? ' is-on' : ''}`} onClick={() => setDueDate('')}>
-                No date
+                {t('tasks.presetNoDate')}
               </button>
             </div>
           </>
@@ -298,14 +304,14 @@ function TaskForm({
       </Field>
 
       <div className="field">
-        <span className="field__label">Difficulty</span>
+        <span className="field__label">{t('difficulty.label')}</span>
         <DifficultyPicker value={form.values.difficulty} onChange={(d) => form.setValue('difficulty', d)} />
       </div>
 
       {form.formError && <ErrorNotice message={form.formError} />}
 
       <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
-        {form.submitting ? 'Saving…' : initial ? 'Save changes' : 'Add task'}
+        {form.submitting ? t('common.saving') : initial ? t('common.saveChanges') : t('tasks.add')}
       </button>
     </form>
   )

@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Goal, Language } from '../api'
 import { CheckBox } from '../components/ui'
 import { allTimezones, countryNames, deviceTimezone, fold, GOALS, LANGUAGES, languageEndonym } from './options'
-import { welcomeStrings as t } from './strings'
+import { useLocale } from '../i18n/LocaleProvider'
 
 /** Red asterisk after a required field's label (the label text itself says nothing extra). */
 export function RequiredMark() {
@@ -70,6 +70,7 @@ export function CountryPicker({
   lang: string
   labelledBy?: string
 }) {
+  const { t } = useLocale()
   const names = useMemo(() => countryNames(lang), [lang])
   const [query, setQuery] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
@@ -95,33 +96,33 @@ export function CountryPicker({
   return (
     <div className="country-picker">
       <div className="country-picker__selected" aria-live="polite">
-        <span className="hint">{t.country.selected}:</span>
+        <span className="hint">{t('welcome.country.selected')}:</span>
         {selected ? (
           <>
             <CountryCode code={selected.code} />
             <strong>{selected.name}</strong>
             <button type="button" className="text-btn" onClick={() => onChange(null)}>
-              {t.country.clear}
+              {t('welcome.country.clear')}
             </button>
           </>
         ) : (
-          <span className="hint">{t.country.none}</span>
+          <span className="hint">{t('welcome.country.none')}</span>
         )}
       </div>
       <label className="visually-hidden" htmlFor={searchId}>
-        {t.country.search}
+        {t('welcome.country.search')}
       </label>
       <input
         id={searchId}
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={t.country.searchPlaceholder}
+        placeholder={t('welcome.country.searchPlaceholder')}
         autoComplete="off"
         spellCheck={false}
       />
       <div className="country-list" role="radiogroup" aria-labelledby={labelledBy} ref={listRef}>
-        {filtered.length === 0 && <p className="country-list__empty hint">{t.country.noMatch}</p>}
+        {filtered.length === 0 && <p className="country-list__empty hint">{t('welcome.country.noMatch')}</p>}
         {filtered.map((c) => (
           <label key={c.code} className={`country-option${c.code === value ? ' is-on' : ''}`}>
             <input
@@ -142,6 +143,7 @@ export function CountryPicker({
 }
 
 export function TimezoneSelect({ id, value, onChange }: { id?: string; value: string; onChange: (tz: string) => void }) {
+  const { t } = useLocale()
   const zones = useMemo(() => {
     const list = allTimezones()
     return list.includes(value) ? list : [value, ...list]
@@ -152,7 +154,7 @@ export function TimezoneSelect({ id, value, onChange }: { id?: string; value: st
       {zones.map((z) => (
         <option key={z} value={z}>
           {z.replace(/_/g, ' ')}
-          {z === device ? ` (${t.country.timezoneDevice})` : ''}
+          {z === device ? ` (${t('welcome.country.timezoneDevice')})` : ''}
         </option>
       ))}
     </select>
@@ -168,6 +170,7 @@ export function GoalPicker({
   onChange: (goals: Goal[]) => void
   labelledBy?: string
 }) {
+  const { t } = useLocale()
   const toggle = (goal: Goal) => {
     const next = value.includes(goal) ? value.filter((g) => g !== goal) : [...value, goal]
     onChange(GOALS.filter((g) => next.includes(g)))
@@ -185,8 +188,8 @@ export function GoalPicker({
         >
           <CheckBox shape="square" />
           <span className="choice__text">
-            <span className="choice__label">{t.goalLabels[goal].label}</span>
-            <span className="choice__hint">{t.goalLabels[goal].hint}</span>
+            <span className="choice__label">{t(`welcome.goalLabels.${goal}.label`)}</span>
+            <span className="choice__hint">{t(`welcome.goalLabels.${goal}.hint`)}</span>
           </span>
         </button>
       ))}

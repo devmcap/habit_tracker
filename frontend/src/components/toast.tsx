@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocale } from '../i18n/LocaleProvider'
 import { AlertIcon, CheckIcon, CloseIcon } from './icons'
 
 export interface ToastOptions {
@@ -19,6 +20,7 @@ export function useToast(): (opts: ToastOptions) => void {
 }
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const { t } = useLocale()
   const [toast, setToast] = useState<ToastState | null>(null)
   const timer = useRef<number | undefined>(undefined)
   const nextId = useRef(1)
@@ -60,7 +62,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {toast.action.label}
               </button>
             )}
-            <button type="button" className="toast__close" aria-label="Dismiss" onClick={dismiss}>
+            <button type="button" className="toast__close" aria-label={t('common.dismiss')} onClick={dismiss}>
               <CloseIcon size={16} />
             </button>
           </div>
