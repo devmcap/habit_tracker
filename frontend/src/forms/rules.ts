@@ -7,7 +7,7 @@ import { fieldErrors, type ValidationMessage } from './messages'
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 const USERNAME_RE = /^[A-Za-z0-9_]{3,30}$/
 
-export const MIN_PASSWORD = 8
+export const MIN_PASSWORD = 12
 
 export function isBlank(value: string): boolean {
   return value.trim().length === 0
@@ -23,7 +23,8 @@ export function checkEmail(value: string): ValidationMessage | null {
 /** Required + long enough, for a password being chosen (not one being typed to log in). */
 export function checkNewPassword(value: string, requiredMessage: ValidationMessage = fieldErrors.passwordRequired): ValidationMessage | null {
   if (value.length === 0) return requiredMessage
-  if (value.length < MIN_PASSWORD) return fieldErrors.passwordTooShort
+  // Count Unicode code points to match the backend's string length check.
+  if ([...value].length < MIN_PASSWORD) return fieldErrors.passwordTooShort
   return null
 }
 

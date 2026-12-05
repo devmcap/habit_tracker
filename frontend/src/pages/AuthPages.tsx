@@ -7,7 +7,7 @@ import { providerName, SocialButtons, socialErrorMessage, useProviders } from '.
 import { ErrorNotice } from '../components/ui'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors, formErrors } from '../forms/messages'
-import { checkEmail, checkNewPassword, isBlank } from '../forms/rules'
+import { MIN_PASSWORD, checkEmail, checkNewPassword, isBlank } from '../forms/rules'
 import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
 import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { useForm } from '../forms/useForm'
@@ -143,7 +143,7 @@ export function RegisterPage() {
           hint={form.errors.password ? undefined : t('auth.passwordHint')}
           error={form.errors.password}
         >
-          <input type="password" autoComplete="new-password" {...form.input('password')} minLength={8} required />
+          <input type="password" autoComplete="new-password" {...form.input('password')} minLength={MIN_PASSWORD} required />
         </Field>
         {form.formError && <ErrorNotice message={form.formError} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>

@@ -1,8 +1,10 @@
 import datetime as dt
+from contextlib import contextmanager
 
 from app import models
 from app.db import get_db
 from app.main import app
+from app.security import hash_password
 from tests.conftest import PASSWORD, register
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -126,24 +128,31 @@ def test_change_email(client, make_client):
 
 
 def test_password_change_invalidates_other_sessions(client, make_client):
+    legacy_password = "old-pass"
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        user = db.query(models.User).filter_by(email="ana@example.com").one()
+        user.password_hash = hash_password(legacy_password)
+        db.commit()
+
     laptop = make_client()
-    assert laptop.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 200
+    assert laptop.post("/auth/login", json={"email": "ana@example.com", "password": legacy_password}).status_code == 200
     sessions = client.get("/me/sessions").json()
     assert len(sessions) == 2 and sum(s["current"] for s in sessions) == 1
 
     wrong = client.post("/me/password", json={"current_password": "wrong-pass", "new_password": "new-password-1"})
     assert wrong.status_code == 400
-    assert client.post("/me/password", json={"current_password": PASSWORD, "new_password": "short"}).status_code == 422
+    short = client.post("/me/password", json={"current_password": legacy_password, "new_password": "a" * 11})
+    assert short.status_code == 422
 
-    changed = client.post("/me/password", json={"current_password": PASSWORD, "new_password": "new-password-1"})
+    changed = client.post("/me/password", json={"current_password": legacy_password, "new_password": "new-password"})
     assert changed.status_code == 204
     assert client.get("/me").status_code == 200  # this session survives
     assert laptop.get("/me").status_code == 401  # the other one is gone
     assert len(client.get("/me/sessions").json()) == 1
 
     fresh = make_client()
-    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 401
-    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": "new-password-1"}).status_code == 200
+    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": legacy_password}).status_code == 401
+    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": "new-password"}).status_code == 200
 
 
 def test_revoke_sessions(client, make_client):

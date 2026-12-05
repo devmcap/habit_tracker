@@ -14,7 +14,7 @@ import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
 import { Field, FieldError, RequiredLegend } from '../forms/Field'
 import { fieldErrors } from '../forms/messages'
-import { checkEmail, checkNewPassword, checkUsername, isBlank } from '../forms/rules'
+import { MIN_PASSWORD, checkEmail, checkNewPassword, checkUsername, isBlank } from '../forms/rules'
 import { useForm } from '../forms/useForm'
 import { useDocumentTitle, useLocale, type Localizer } from '../i18n/LocaleProvider'
 import { RegionSettings } from '../onboarding/RegionSettings'
@@ -577,7 +577,7 @@ function PasswordSection() {
           hint={form.errors.next ? undefined : t('auth.passwordHint')}
           error={form.errors.next}
         >
-          <input type="password" autoComplete="new-password" {...form.input('next')} minLength={8} required />
+          <input type="password" autoComplete="new-password" {...form.input('next')} minLength={MIN_PASSWORD} required />
         </Field>
         <Field id={form.id('confirm')} label={t('settings.repeatPassword')} required error={form.errors.confirm}>
           <input type="password" autoComplete="new-password" {...form.input('confirm')} required />

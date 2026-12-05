@@ -127,7 +127,7 @@ class TodayOut(BaseModel):
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 
-Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=128)]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
 WeekStart = Literal[0, 4, 5, 6]
@@ -204,7 +204,7 @@ def normalize_goals(value: list[str] | None) -> list[str] | None:
 
 class RegisterIn(BaseModel):
     email: str
-    password: Password
+    password: NewPassword
     display_name: DisplayName
 
     _email = field_validator("email")(normalize_email)
@@ -303,7 +303,7 @@ class EmailChange(BaseModel):
 class PasswordChange(BaseModel):
     # Ignored (may be omitted) when the account has no password yet: that sets the first one.
     current_password: str = Field(default="", max_length=128)
-    new_password: Password
+    new_password: NewPassword
 
 
 class PasswordConfirm(BaseModel):

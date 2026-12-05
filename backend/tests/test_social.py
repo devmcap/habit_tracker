@@ -326,10 +326,10 @@ def test_social_only_user_has_no_password_and_can_set_one(make_client):
     assert change.status_code == 400
 
     # Setting the first password needs no current password.
-    assert browser.post("/me/password", json={"new_password": "short"}).status_code == 422
-    assert browser.post("/me/password", json={"new_password": "brand-new-pass"}).status_code == 204
+    assert browser.post("/me/password", json={"new_password": "a" * 11}).status_code == 422
+    assert browser.post("/me/password", json={"new_password": "new-password"}).status_code == 204
     assert browser.get("/me").json()["has_password"] is True
-    assert other.post("/auth/login", json={"email": "solo@example.com", "password": "brand-new-pass"}).status_code == 200
+    assert other.post("/auth/login", json={"email": "solo@example.com", "password": "new-password"}).status_code == 200
 
     # From now on the current password is required, and the identity may be removed.
     wrong = browser.post("/me/password", json={"current_password": "", "new_password": "another-pass"})
