@@ -164,6 +164,20 @@ export interface ActivityDay {
   count: number
 }
 
+export interface MonthlyHabitActivity {
+  id: number
+  name: string
+  count: number
+  points: number
+}
+
+export interface MonthlyActivity {
+  month: string
+  first_month: string
+  last_month: string
+  habits: MonthlyHabitActivity[]
+}
+
 export interface Stats {
   total_points: number
   member_since: string
@@ -350,6 +364,8 @@ export const api = {
   revokeSession: (id: number) => request<void>('DELETE', `/me/sessions/${id}`),
   revokeOtherSessions: () => request<void>('POST', '/me/sessions/revoke-others'),
   stats: () => request<Stats>('GET', '/me/stats'),
+  monthlyActivity: (month?: string) =>
+    request<MonthlyActivity>('GET', `/me/activity/monthly${qs({ month })}`),
   exportData: () => request<unknown>('GET', '/me/export'),
   /** Accounts without a password confirm with their email instead. */
   deleteAccount: (confirm: { password: string } | { email: string }) => request<void>('DELETE', '/me', confirm),

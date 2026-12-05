@@ -330,6 +330,20 @@ class ActivityDay(BaseModel):
     count: int
 
 
+class MonthlyHabitActivity(BaseModel):
+    id: int
+    name: str
+    count: int
+    points: int
+
+
+class MonthlyActivity(BaseModel):
+    month: str
+    first_month: str
+    last_month: str
+    habits: list[MonthlyHabitActivity]
+
+
 class StatsOut(BaseModel):
     total_points: int
     member_since: dt.datetime

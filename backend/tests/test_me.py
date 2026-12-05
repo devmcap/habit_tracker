@@ -224,6 +224,66 @@ def test_stats_empty_account(client):
     assert all(day["count"] == 0 for day in stats["activity"])
 
 
+def test_monthly_activity_counts_local_dates_and_habit_points(client, make_client):
+    other = make_client()
+    other_user = register(other, "other@example.com")
+    user_id = client.get("/me").json()["id"]
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        db.get(models.User, user_id).timezone = "America/Los_Angeles"
+        active_from = dt.datetime(2024, 1, 1, tzinfo=dt.timezone.utc)
+        archived_at = dt.datetime(2024, 3, 5, tzinfo=dt.timezone.utc)
+        read = models.Habit(
+            user_id=user_id, name="Read", weekdays=list(range(7)), difficulty="easy",
+            created_at=active_from, archived_at=archived_at,
+        )
+        run = models.Habit(
+            user_id=user_id, name="Run", weekdays=list(range(7)), difficulty="hard", created_at=active_from,
+        )
+        foreign = models.Habit(user_id=other_user["id"], name="Foreign", weekdays=[3], difficulty="hard")
+        db.add_all([read, run, foreign])
+        db.flush()
+        db.add_all([
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 1, 31)),
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 2, 1)),
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 2, 29)),
+            models.Completion(
+                habit_id=run.id, completed_on=dt.date(2024, 2, 29),
+                created_at=dt.datetime(2024, 3, 1, 3, tzinfo=dt.timezone.utc),
+            ),
+            models.Completion(habit_id=run.id, completed_on=dt.date(2024, 3, 1)),
+            models.Completion(habit_id=foreign.id, completed_on=dt.date(2024, 2, 29)),
+            models.Completion(habit_id=foreign.id, completed_on=dt.date(2023, 12, 31)),
+            models.Task(
+                user_id=user_id, name="Call", difficulty="hard",
+                completed_at=dt.datetime(2024, 2, 29, 20, tzinfo=dt.timezone.utc),
+            ),
+        ])
+        read_id, run_id = read.id, run.id
+        db.commit()
+
+    response = client.get("/me/activity/monthly", params={"month": "2024-02"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["month"] == "2024-02"
+    assert result["first_month"] == "2024-01"
+    assert sorted(result["habits"], key=lambda h: h["id"]) == [
+        {"id": read_id, "name": "Read", "count": 2, "points": 10},
+        {"id": run_id, "name": "Run", "count": 1, "points": 20},
+    ]
+
+
+def test_monthly_activity_default_empty_validation_and_auth(client, anon_client):
+    path = "/me/activity/monthly"
+    assert anon_client.get(path).status_code == 401
+    today = client.get("/today").json()["date"]
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["month"] == today[:7]
+    assert response.json()["habits"] == []
+    for month in ("2024-13", "2024-2", "0000-01", "2024-02-01"):
+        assert client.get(path, params={"month": month}).status_code == 422
+
+
 def test_export(client):
     habit = client.post("/habits", json={"name": "Read", "weekdays": [1], "difficulty": "hard"}).json()
     client.post("/tasks", json={"name": "Call", "difficulty": "easy"})

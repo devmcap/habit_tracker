@@ -85,16 +85,18 @@ export default function ProfilePage() {
               </dl>
             </div>
           </section>
-
-          <section className="block" aria-labelledby="profile-activity">
-            <div className="block__head">
-              <h2 id="profile-activity">{t('profile.activity')}</h2>
-              <span className="block__meta">{t('profile.lastYear')}</span>
-            </div>
-            <Heatmap days={stats.activity} weekStartsOn={l.weekStartsOn} />
-          </section>
         </>
       )}
+      <section className="block" aria-labelledby="profile-activity">
+        <div className="block__head profile-activity__head">
+          <h2 id="profile-activity">{t('profile.activity')}</h2>
+          {stats && <span className="block__meta">{t('profile.lastYear')}</span>}
+          <Link to="/me/activity" className="btn btn--secondary btn--sm">
+            {t('activity.viewChart')}
+          </Link>
+        </div>
+        {stats && <Heatmap days={stats.activity} weekStartsOn={l.weekStartsOn} />}
+      </section>
     </div>
   )
 }
