@@ -2,6 +2,10 @@
 // Every request goes through `/api/...`; the Vite dev server strips the prefix
 // and forwards to the backend (see vite.config.ts).
 
+import type { Language } from './i18n/locale'
+
+export type { Language } from './i18n/locale'
+
 export type Difficulty = 'easy' | 'medium' | 'hard'
 
 /** Local calendar date, formatted `YYYY-MM-DD`. */
@@ -69,9 +73,6 @@ export type TaskStatus = 'pending' | 'done' | 'all'
 
 /** First day of the week, with Monday indexed as 0. */
 export type WeekStart = 0 | 4 | 5 | 6
-
-/** UI languages the app supports (BCP 47 primary tags). */
-export type Language = 'es' | 'en'
 
 /** What the user wants the app for (fixed set, see backend schemas.GOALS). */
 export type Goal =

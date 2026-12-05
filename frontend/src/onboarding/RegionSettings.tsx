@@ -6,9 +6,8 @@ import { useAuth, useMe } from '../auth'
 import { useToast } from '../components/toast'
 import { ErrorNotice } from '../components/ui'
 import { CountryPicker, GoalPicker } from './fields'
-import { LANGUAGES, languageEndonym } from './options'
 import { useLocale } from '../i18n/LocaleProvider'
-import { detectRegion, localeTag, regionWeekStart, regionalFormatLocale } from '../i18n/locale'
+import { detectRegion, isLanguage, LANGUAGES, languageEndonym, localeTag, regionWeekStart, regionalFormatLocale } from '../i18n/locale'
 import { numberFormat } from '../i18n/format'
 
 export function RegionSettings() {
@@ -61,11 +60,6 @@ export function RegionSettings() {
     }
   }
 
-  const options: { value: Language | null; label: string }[] = [
-    { value: null, label: `${t('welcome.settings.languageDevice')} (${languageEndonym(deviceLanguage)})` },
-    ...LANGUAGES.map((l) => ({ value: l, label: languageEndonym(l) })),
-  ]
-
   const previewLocale = regionalFormatLocale(localeTag(language ?? deviceLanguage, country ?? detectRegion()))
   const preview = t('settings.regionPreview', {
     date: new Intl.DateTimeFormat(previewLocale, { dateStyle: 'short' }).format(new Date(2026, 11, 31)),
@@ -81,25 +75,23 @@ export function RegionSettings() {
       <div className="settings-group__body">
         <form className="form" noValidate onSubmit={(e) => void submit(e)}>
           <div className="field">
-            <span className="field__label" id={ids.language}>
+            <label className="field__label" htmlFor={ids.language}>
               {t('welcome.settings.languageLabel')}
-            </span>
-            <div className="segmented segmented--wrap" role="radiogroup" aria-labelledby={ids.language}>
-              {options.map((o) => (
-                <button
-                  key={o.value ?? 'device'}
-                  type="button"
-                  role="radio"
-                  aria-checked={language === o.value}
-                  lang={o.value ?? undefined}
-                  className={`segmented__opt${language === o.value ? ' is-active' : ''}`}
-                  disabled={busy || switchingLanguage}
-                  onClick={() => void changeLanguage(o.value)}
-                >
-                  {o.label}
-                </button>
+            </label>
+            <select
+              id={ids.language}
+              value={language ?? ''}
+              disabled={busy || switchingLanguage}
+              onChange={(e) => {
+                const next = e.currentTarget.value
+                void changeLanguage(isLanguage(next) ? next : null)
+              }}
+            >
+              <option value="">{t('welcome.settings.languageDevice')} ({languageEndonym(deviceLanguage)})</option>
+              {LANGUAGES.map((code) => (
+                <option key={code} value={code} lang={code}>{languageEndonym(code)}</option>
               ))}
-            </div>
+            </select>
           </div>
 
           <div className="field">

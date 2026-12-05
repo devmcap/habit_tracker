@@ -36,7 +36,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: str
             <TallyMark size={28} />
             {t('app.name')}
           </p>
-          <LanguageSwitcher compact />
+          <LanguageSwitcher />
         </div>
         <h1 className="auth__title">{title}</h1>
         <p className="auth__subtitle">{subtitle}</p>

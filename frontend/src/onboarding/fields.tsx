@@ -3,8 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Goal, Language } from '../api'
 import { CheckBox } from '../components/ui'
-import { allTimezones, countryNames, deviceTimezone, fold, GOALS, LANGUAGES, languageEndonym } from './options'
+import { allTimezones, countryNames, deviceTimezone, fold, GOALS } from './options'
 import { useLocale } from '../i18n/LocaleProvider'
+import { LANGUAGES, languageEndonym } from '../i18n/locale'
 
 /** Red asterisk after a required field's label (the label text itself says nothing extra). */
 export function RequiredMark() {
@@ -44,7 +45,7 @@ export function LanguagePicker({
   labelledBy?: string
 }) {
   return (
-    <div className="choice-list" role="radiogroup" aria-labelledby={labelledBy}>
+    <div className="choice-list choice-list--languages" role="radiogroup" aria-labelledby={labelledBy}>
       {LANGUAGES.map((lang) => (
         <button
           key={lang}
@@ -58,9 +59,6 @@ export function LanguagePicker({
           <CheckBox />
           <span className="choice__text">
             <span className="choice__label">{languageEndonym(lang)}</span>
-          </span>
-          <span className="choice__code" aria-hidden>
-            {lang.toUpperCase()}
           </span>
         </button>
       ))}

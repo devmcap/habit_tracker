@@ -2,7 +2,7 @@
 
 import datetime as dt
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -163,8 +163,8 @@ def normalize_username(value: str | None) -> str | None:
 
 # ---------- Welcome form: country, language, goals ----------
 
-LANGUAGES = ("es", "en")
-Language = Literal["es", "en"]
+Language = Literal["en", "es", "de", "fr", "it", "nl", "pl", "pt"]
+LANGUAGES = get_args(Language)
 GOALS = ("health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other")
 Goal = Literal["health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other"]
 MAX_STARTER_HABITS = 8
@@ -232,7 +232,7 @@ class UserOut(BaseModel):
     week_starts_on: WeekStart
     # ISO 3166-1 alpha-2 or null.
     country: str | None
-    # "es" | "en", or null = follow the browser.
+    # Supported UI language, or null = follow the browser.
     language: Language | None
     goals: list[Goal]
     # False until the welcome flow is done (POST /me/onboarding).

@@ -143,22 +143,23 @@ function parse(message: string): Node[] {
   return ast
 }
 
-/** Every argument name a message uses (top level and nested), for catalog checks. */
-export function messageArguments(message: string): Set<string> {
-  const names = new Set<string>()
+/** Argument types and fixed branches. Plural categories can differ by language. */
+export function messageSignature(message: string): Set<string> {
+  const signature = new Set<string>()
   const walk = (nodes: Node[]) => {
     for (const n of nodes) {
       if (typeof n === 'string' || n.kind === 'pound') continue
-      if (n.kind === 'arg') names.add(n.name)
+      if (n.kind === 'arg') signature.add(`arg:${n.name}`)
       else if (n.kind === 'tag') walk(n.children)
       else {
-        names.add(n.name)
+        const branches = Object.keys(n.options).filter((key) => n.kind === 'select' || key.startsWith('='))
+        signature.add(`${n.kind}:${n.name}[${branches.sort().join(', ')}]`)
         Object.values(n.options).forEach(walk)
       }
     }
   }
   walk(parse(message))
-  return names
+  return signature
 }
 
 /** Tag names used by a message (e.g. "b"), for catalog checks. */
