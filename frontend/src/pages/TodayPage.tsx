@@ -353,7 +353,7 @@ export default function TodayPage() {
           {pendingTasks.length > 0 && <span className="block__meta">{pendingTasks.length} to do</span>}
         </div>
 
-        <form className="quick-add" onSubmit={addTask}>
+        <form className="quick-add" onSubmit={addTask} noValidate>
           <input
             type="text"
             value={newTask}

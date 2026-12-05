@@ -1,9 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
-import { api, ApiError, errorMessage } from '../api'
+import { api } from '../api'
 import { useAuth, type LoginRedirectState } from '../auth'
 import { TallyMark } from '../components/icons'
 import { ErrorNotice } from '../components/ui'
+import { Field, RequiredLegend } from '../forms/Field'
+import { fieldErrors, formErrors } from '../forms/messages'
+import { checkEmail, checkNewPassword, isBlank } from '../forms/rules'
+import { useForm } from '../forms/useForm'
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
 function useRedirectTarget(): string {
@@ -31,47 +35,38 @@ export function LoginPage() {
   const { user, setUser } = useAuth()
   const location = useLocation()
   const target = useRedirectTarget()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const form = useForm({
+    initial: { email: '', password: '' },
+    validate: (v) => ({
+      email: checkEmail(v.email),
+      password: v.password.length === 0 ? fieldErrors.passwordRequired : null,
+    }),
+  })
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      setUser(await api.login({ email: email.trim(), password }))
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'That email and password don’t match. Try again.' : errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const submit = form.handleSubmit(
+    async (v) => {
+      setUser(await api.login({ email: v.email.trim(), password: v.password }))
+    },
+    // Don't say which half was wrong.
+    { status: { 401: formErrors.badCredentials } },
+  )
 
   return (
     <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
-      <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span className="field__label">Email</span>
-          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
-        </label>
-        <label className="field">
-          <span className="field__label">Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        {error && <ErrorNotice message={error} />}
-        <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
-          {busy ? 'Logging in…' : 'Log in'}
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <RequiredLegend />
+        <Field id={form.id('email')} label="Email" required error={form.errors.email}>
+          <input type="email" autoComplete="email" {...form.input('email')} required autoFocus />
+        </Field>
+        <Field id={form.id('password')} label="Password" required error={form.errors.password}>
+          <input type="password" autoComplete="current-password" {...form.input('password')} required />
+        </Field>
+        {form.formError && <ErrorNotice message={form.formError} />}
+        <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
+          {form.submitting ? 'Logging in…' : 'Log in'}
         </button>
       </form>
       <p className="auth__switch">
@@ -88,72 +83,47 @@ export function RegisterPage() {
   const { user, setUser } = useAuth()
   const location = useLocation()
   const target = useRedirectTarget()
-  const [displayName, setDisplayName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const form = useForm({
+    initial: { display_name: '', email: '', password: '' },
+    validate: (v) => ({
+      display_name: isBlank(v.display_name) ? fieldErrors.nameRequired : null,
+      email: checkEmail(v.email),
+      password: checkNewPassword(v.password),
+    }),
+  })
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
 
-  const tooShort = password.length > 0 && password.length < 8
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (password.length < 8) {
-      setError('Your password needs at least 8 characters.')
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      setUser(await api.register({ email: email.trim(), password, display_name: displayName.trim() }))
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 409
-          ? 'There’s already an account with this email. Try logging in instead.'
-          : errorMessage(err),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const submit = form.handleSubmit(
+    async (v) => {
+      setUser(await api.register({ email: v.email.trim(), password: v.password, display_name: v.display_name.trim() }))
+    },
+    { status: { 409: ['email', fieldErrors.emailTaken] } },
+  )
 
   return (
     <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
-      <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span className="field__label">Your name</span>
-          <input
-            type="text"
-            autoComplete="name"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            maxLength={50}
-            required
-            autoFocus
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">Email</span>
-          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label className="field">
-          <span className="field__label">Password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-            required
-          />
-          <span className={`field__hint${tooShort ? ' field__hint--error' : ''}`}>At least 8 characters.</span>
-        </label>
-        {error && <ErrorNotice message={error} />}
-        <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
-          {busy ? 'Creating account…' : 'Create account'}
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <RequiredLegend />
+        <Field id={form.id('display_name')} label="Your name" required error={form.errors.display_name}>
+          <input type="text" autoComplete="name" {...form.input('display_name')} maxLength={50} required autoFocus />
+        </Field>
+        <Field id={form.id('email')} label="Email" required error={form.errors.email}>
+          <input type="email" autoComplete="email" {...form.input('email')} required />
+        </Field>
+        <Field
+          id={form.id('password')}
+          label="Password"
+          required
+          hint={form.errors.password ? undefined : 'At least 8 characters.'}
+          error={form.errors.password}
+        >
+          <input type="password" autoComplete="new-password" {...form.input('password')} minLength={8} required />
+        </Field>
+        {form.formError && <ErrorNotice message={form.formError} />}
+        <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
+          {form.submitting ? 'Creating account…' : 'Create account'}
         </button>
       </form>
       <p className="auth__switch">

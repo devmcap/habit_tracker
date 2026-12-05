@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, errorMessage, NetworkError, type Difficulty, type Habit } from '../api'
 import { ArchiveIcon, EditIcon, PlusIcon, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
@@ -16,6 +16,10 @@ import {
 import { useMe } from '../auth'
 import { describeWeekdays } from '../dates'
 import { useReloadSignal } from '../reload'
+import { Field, RequiredLegend } from '../forms/Field'
+import { fieldErrors } from '../forms/messages'
+import { isBlank } from '../forms/rules'
+import { useForm } from '../forms/useForm'
 
 type Editing = { mode: 'create' } | { mode: 'edit'; habit: Habit } | null
 
@@ -214,61 +218,49 @@ function HabitForm({
   initial?: Habit
   onSaved: (habit: Habit, isNew: boolean) => void | Promise<void>
 }) {
-  const [name, setName] = useState(initial?.name ?? '')
-  const [weekdays, setWeekdays] = useState<number[]>(initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6])
-  const [difficulty, setDifficulty] = useState<Difficulty>(initial?.difficulty ?? 'medium')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const { week_starts_on: weekStartsOn } = useMe()
+  const form = useForm({
+    initial: {
+      name: initial?.name ?? '',
+      weekdays: initial?.weekdays ?? [0, 1, 2, 3, 4, 5, 6],
+      difficulty: initial?.difficulty ?? ('medium' as Difficulty),
+    },
+    validate: (v) => ({
+      name: isBlank(v.name) ? fieldErrors.habitNameRequired : null,
+      weekdays: v.weekdays.length === 0 ? fieldErrors.weekdaysRequired : null,
+    }),
+  })
 
-  const valid = name.trim().length > 0 && weekdays.length > 0
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!valid || saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      const payload = { name: name.trim(), weekdays, difficulty }
-      const saved = initial ? await api.updateHabit(initial.id, payload) : await api.createHabit(payload)
-      await onSaved(saved, !initial)
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const submit = form.handleSubmit(async (v) => {
+    const payload = { name: v.name.trim(), weekdays: v.weekdays, difficulty: v.difficulty }
+    const saved = initial ? await api.updateHabit(initial.id, payload) : await api.createHabit(payload)
+    await onSaved(saved, !initial)
+  })
 
   return (
-    <form className="form" onSubmit={submit}>
-      <label className="field">
-        <span className="field__label">Name</span>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Read 10 pages"
-          maxLength={120}
-          autoFocus
-          required
-        />
-      </label>
+    <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+      <RequiredLegend />
+      <Field id={form.id('name')} label="Name" required error={form.errors.name}>
+        <input type="text" {...form.input('name')} placeholder="e.g. Read 10 pages" maxLength={100} autoFocus required />
+      </Field>
 
-      <div className="field">
-        <span className="field__label">Repeat on</span>
-        <WeekdayPicker value={weekdays} onChange={setWeekdays} weekStartsOn={weekStartsOn} />
-        {weekdays.length === 0 && <span className="field__hint field__hint--error">Pick at least one day.</span>}
-      </div>
+      <Field id={form.id('weekdays')} label="Repeat on" required group error={form.errors.weekdays}>
+        <WeekdayPicker
+          value={form.values.weekdays}
+          onChange={(days) => form.setValue('weekdays', days)}
+          weekStartsOn={weekStartsOn}
+        />
+      </Field>
 
       <div className="field">
         <span className="field__label">Difficulty</span>
-        <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+        <DifficultyPicker value={form.values.difficulty} onChange={(d) => form.setValue('difficulty', d)} />
       </div>
 
-      {error && <ErrorNotice message={error} />}
+      {form.formError && <ErrorNotice message={form.formError} />}
 
-      <button type="submit" className="btn btn--primary btn--block" disabled={!valid || saving}>
-        {saving ? 'Saving…' : initial ? 'Save changes' : 'Create habit'}
+      <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
+        {form.submitting ? 'Saving…' : initial ? 'Save changes' : 'Create habit'}
       </button>
     </form>
   )
