@@ -3,7 +3,7 @@ import type { Localizer } from './i18n/LocaleProvider'
 
 /** Format a Date as the user's LOCAL calendar date (never UTC). */
 export function toLocalISODate(d: Date): ISODate {
-  const y = d.getFullYear()
+  const y = String(d.getFullYear()).padStart(4, '0')
   const m = String(d.getMonth() + 1).padStart(2, '0')
   const day = String(d.getDate()).padStart(2, '0')
   return `${y}-${m}-${day}`
@@ -12,7 +12,9 @@ export function toLocalISODate(d: Date): ISODate {
 /** Parse `YYYY-MM-DD` as a local date at midnight. */
 export function parseLocalISODate(s: ISODate): Date {
   const [y, m, d] = s.split('-').map(Number)
-  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1)
+  const date = new Date(1970, 0, 1)
+  date.setFullYear(y ?? 1970, (m ?? 1) - 1, d ?? 1)
+  return date
 }
 
 export function addDays(d: Date, n: number): Date {
