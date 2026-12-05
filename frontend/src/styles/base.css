@@ -19,9 +19,9 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font);
-  font-variation-settings: var(--linear);
   font-size: var(--fs-md);
   font-weight: 420;
+  font-kerning: normal;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -31,26 +31,26 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-variation-settings: var(--casual);
+  font-stretch: var(--narrow);
   line-height: 1.1;
-  letter-spacing: -0.01em;
+  letter-spacing: var(--track-heading);
   text-wrap: balance;
 }
 
 h1 {
   font-size: var(--fs-3xl);
-  font-weight: 780;
+  font-weight: 700;
 }
 
 h2 {
   font-size: var(--fs-xl);
-  font-weight: 720;
+  font-weight: 640;
 }
 
 h3 {
   font-size: var(--fs-lg);
-  font-weight: 640;
-  font-variation-settings: var(--linear);
+  font-weight: 620;
+  font-stretch: 100%;
   letter-spacing: 0;
 }
 
@@ -63,7 +63,6 @@ input,
 select,
 textarea {
   font: inherit;
-  font-variation-settings: inherit;
   color: inherit;
 }
 

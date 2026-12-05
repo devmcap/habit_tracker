@@ -10,8 +10,8 @@
 
 .today__weekday {
   font-size: var(--fs-4xl);
-  font-weight: 820;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: var(--track-display);
   line-height: 1;
 }
 
@@ -65,8 +65,8 @@
 }
 
 .daycount__main strong {
-  font-weight: 800;
-  font-variation-settings: var(--casual);
+  font-weight: 700;
+  font-stretch: var(--narrow);
   font-size: var(--fs-xl);
 }
 
@@ -85,8 +85,8 @@
 
 .daycount__points-value {
   font-size: var(--fs-2xl);
-  font-weight: 800;
-  font-variation-settings: var(--casual);
+  font-weight: 700;
+  font-stretch: var(--narrow);
   font-variant-numeric: tabular-nums;
   animation: settle 320ms var(--ease-out);
 }
@@ -159,8 +159,8 @@
 }
 
 .perfect-banner strong {
-  font-variation-settings: var(--casual);
-  font-weight: 800;
+  font-stretch: var(--narrow);
+  font-weight: 700;
 }
 
 @keyframes banner {
@@ -236,8 +236,8 @@
 
 .habit-item__count {
   font-size: 2.5rem;
-  font-weight: 820;
-  font-variation-settings: var(--casual);
+  font-weight: 700;
+  font-stretch: var(--narrow);
   font-variant-numeric: tabular-nums;
   line-height: 1;
   color: var(--ink-3);
@@ -301,7 +301,7 @@
 
 .tabs__tab.is-active {
   color: var(--ink);
-  font-weight: 760;
+  font-weight: 640;
 }
 
 .tabs__tab.is-active::after {
@@ -362,8 +362,8 @@
 
 .auth__title {
   font-size: var(--fs-4xl);
-  font-weight: 820;
-  letter-spacing: -0.02em;
+  font-weight: 700;
+  letter-spacing: var(--track-display);
 }
 
 .auth__subtitle {
@@ -466,7 +466,7 @@
 
 .profile__name {
   font-size: var(--fs-3xl);
-  font-weight: 820;
+  font-weight: 700;
 }
 
 .profile__handle {
@@ -506,10 +506,10 @@
 
 .record__lead-value {
   font-size: 3.5rem;
-  font-weight: 840;
-  font-variation-settings: var(--casual);
+  font-weight: 700;
+  font-stretch: var(--narrow);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--track-display);
   line-height: 1;
   color: var(--pen);
 }
@@ -546,8 +546,8 @@
 .ledger dd {
   margin: 0;
   font-size: var(--fs-xl);
-  font-weight: 760;
-  font-variation-settings: var(--casual);
+  font-weight: 640;
+  font-stretch: var(--narrow);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
