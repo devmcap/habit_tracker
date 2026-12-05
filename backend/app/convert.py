@@ -133,6 +133,7 @@ def user_out(user: models.User) -> schemas.UserOut:
         reminder_time=user.reminder_time,
         week_starts_on=user.week_starts_on,
         created_at=as_utc(user.created_at),
+        has_password=user.password_hash is not None,
     )
 
 

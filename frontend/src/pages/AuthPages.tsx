@@ -1,9 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link, Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api, ApiError, errorMessage } from '../api'
 import { useAuth, type LoginRedirectState } from '../auth'
 import { TallyMark } from '../components/icons'
+import { providerName, SocialButtons, socialErrorMessage, useProviders } from '../components/SocialButtons'
 import { ErrorNotice } from '../components/ui'
+
+/** Error from a failed provider redirect (`/login?error=access_denied&provider=google`). */
+function useSocialError(): string | null {
+  const [params] = useSearchParams()
+  const code = params.get('error')
+  return code ? socialErrorMessage(code, providerName(params.get('provider') ?? '')) : null
+}
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
 function useRedirectTarget(): string {
@@ -34,7 +42,9 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const socialError = useSocialError()
+  const [error, setError] = useState<string | null>(socialError)
+  const providers = useProviders()
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -54,6 +64,8 @@ export function LoginPage() {
 
   return (
     <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
+      {error && error === socialError && <ErrorNotice message={error} />}
+      <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span className="field__label">Email</span>
@@ -69,7 +81,7 @@ export function LoginPage() {
             required
           />
         </label>
-        {error && <ErrorNotice message={error} />}
+        {error && error !== socialError && <ErrorNotice message={error} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
           {busy ? 'Logging in…' : 'Log in'}
         </button>
@@ -93,6 +105,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const providers = useProviders()
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -122,6 +135,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
+      <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span className="field__label">Your name</span>

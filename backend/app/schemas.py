@@ -188,6 +188,8 @@ class UserOut(BaseModel):
     reminder_time: dt.time
     week_starts_on: WeekStart
     created_at: dt.datetime
+    # False for accounts created with a social provider that never set a password.
+    has_password: bool
 
 
 class UserUpdate(BaseModel):
@@ -219,12 +221,15 @@ class EmailChange(BaseModel):
 
 
 class PasswordChange(BaseModel):
-    current_password: str = Field(max_length=128)
+    # Ignored (may be omitted) when the account has no password yet: that sets the first one.
+    current_password: str = Field(default="", max_length=128)
     new_password: Password
 
 
 class PasswordConfirm(BaseModel):
-    password: str = Field(max_length=128)
+    password: str = Field(default="", max_length=128)
+    # Accounts without a password confirm by typing their email instead.
+    email: str | None = None
 
 
 class SessionOut(BaseModel):

@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
-import { api, ApiError, errorMessage, NetworkError, type SessionInfo, type WeekStart } from '../api'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import {
+  api,
+  ApiError,
+  errorMessage,
+  NetworkError,
+  type AuthProvider,
+  type ConnectedAccounts,
+  type SessionInfo,
+  type WeekStart,
+} from '../api'
 import { useAuth, useMe } from '../auth'
 import { ChevronLeftIcon, DownloadIcon, LogoutIcon } from '../components/icons'
+import { ProviderLogo, providerName, socialErrorMessage, useProviders } from '../components/SocialButtons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
 
@@ -23,6 +33,7 @@ export default function SettingsPage() {
 
       <ProfileSection />
       <PreferencesSection />
+      <ConnectedAccountsSection />
       <EmailSection />
       <PasswordSection />
       <SessionsSection />
@@ -283,6 +294,129 @@ function PreferencesSection() {
   )
 }
 
+/* ---------- Connected accounts (social sign-in) ---------- */
+
+function ConnectedAccountsSection() {
+  const user = useMe()
+  const toast = useToast()
+  const providers = useProviders()
+  const [params, setParams] = useSearchParams()
+  const [accounts, setAccounts] = useState<ConnectedAccounts | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      setAccounts(await api.connectedAccounts())
+      setError(null)
+    } catch (err) {
+      if (!(err instanceof NetworkError)) setError(errorMessage(err))
+    }
+  }, [])
+
+  // Reload when a password is set: it changes which accounts may be disconnected.
+  useEffect(() => {
+    void load()
+  }, [load, user.has_password])
+
+  // Back from a provider: `?linked=google` or `?error=identity_in_use&provider=google`.
+  useEffect(() => {
+    const linked = params.get('linked')
+    const failed = params.get('error')
+    if (!linked && !failed) return
+    if (linked) toast({ message: `${providerName(linked)} account connected`, kind: 'success' })
+    else if (failed) setError(socialErrorMessage(failed, providerName(params.get('provider') ?? '')))
+    setParams({}, { replace: true })
+  }, [params, setParams, toast])
+
+  const connect = async (provider: AuthProvider) => {
+    setBusy(provider.id)
+    setError(null)
+    try {
+      const { authorization_url } = await api.linkProvider(provider.id)
+      window.location.assign(authorization_url)
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(null)
+    }
+  }
+
+  const disconnect = async (provider: string) => {
+    setBusy(provider)
+    setError(null)
+    try {
+      await api.unlinkProvider(provider)
+      toast({ message: `${providerName(provider)} account disconnected`, kind: 'success' })
+      await load()
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // Configured providers, plus any linked one that is no longer offered (so it can be removed).
+  const linked = accounts?.identities ?? []
+  const rows = [
+    ...providers.map((p) => p.id),
+    ...linked.map((i) => i.provider).filter((id) => !providers.some((p) => p.id === id)),
+  ]
+  const isLastMethod = accounts !== null && !accounts.has_password && linked.length <= 1
+
+  if (accounts !== null && rows.length === 0) return null
+
+  return (
+    <SettingsCard title="Connected accounts" description="Log in with one click using another account.">
+      {error && <ErrorNotice message={error} />}
+      {accounts === null ? (
+        <p className="hint">Loading…</p>
+      ) : (
+        <ul className="connected-list">
+          {rows.map((id) => {
+            const identity = linked.find((i) => i.provider === id)
+            const provider = providers.find((p) => p.id === id)
+            return (
+              <li key={id} className="connected-row">
+                <span className={`connected-row__logo connected-row__logo--${id}`}>
+                  <ProviderLogo provider={id} size={20} />
+                </span>
+                <div className="connected-row__text">
+                  <strong>{provider?.name ?? providerName(id)}</strong>
+                  <span className="hint">{identity ? (identity.email ?? 'Connected') : 'Not connected'}</span>
+                  {identity && isLastMethod && (
+                    <span className="hint">Your only way to log in. Set a password before disconnecting.</span>
+                  )}
+                </div>
+                {identity ? (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => void disconnect(id)}
+                    disabled={busy !== null || isLastMethod}
+                  >
+                    {busy === id ? 'Disconnecting…' : 'Disconnect'}
+                  </button>
+                ) : (
+                  provider && (
+                    <button
+                      type="button"
+                      className="btn btn--secondary btn--sm"
+                      onClick={() => void connect(provider)}
+                      disabled={busy !== null}
+                    >
+                      {busy === id ? 'Opening…' : 'Connect'}
+                    </button>
+                  )
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </SettingsCard>
+  )
+}
+
 /* ---------- Email + password ---------- */
 
 function EmailSection() {
@@ -301,6 +435,14 @@ function EmailSection() {
       setEmail('')
       setPassword('')
     }
+  }
+
+  if (!user.has_password) {
+    return (
+      <SettingsCard title="Email" description={`Your account email is ${user.email}.`}>
+        <p className="hint">To change it, set a password below first.</p>
+      </SettingsCard>
+    )
   }
 
   return (
@@ -332,6 +474,10 @@ function EmailSection() {
 }
 
 function PasswordSection() {
+  const user = useMe()
+  const { setUser } = useAuth()
+  // Accounts created with Google/Apple/Facebook have no password until they set one.
+  const setting = !user.has_password
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -343,7 +489,13 @@ function PasswordSection() {
     setLocalError(null)
     if (next.length < 8) return setLocalError('The new password needs at least 8 characters.')
     if (next !== confirm) return setLocalError('The new passwords don’t match.')
-    const ok = await run(() => api.changePassword(current, next), 'Password changed. Other devices were signed out.')
+    const ok = await run(
+      async () => {
+        await api.changePassword(setting ? '' : current, next)
+        if (setting) setUser(await api.me())
+      },
+      setting ? 'Password set. You can now also log in with your email.' : 'Password changed. Other devices were signed out.',
+    )
     if (ok) {
       setCurrent('')
       setNext('')
@@ -352,18 +504,27 @@ function PasswordSection() {
   }
 
   return (
-    <SettingsCard title="Password" description="Changing it signs you out on every other device.">
+    <SettingsCard
+      title="Password"
+      description={
+        setting
+          ? 'You log in with a connected account. Set a password to also log in with your email.'
+          : 'Changing it signs you out on every other device.'
+      }
+    >
       <form className="form" onSubmit={(e) => void submit(e)}>
-        <label className="field">
-          <span className="field__label">Current password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-            required
-          />
-        </label>
+        {!setting && (
+          <label className="field">
+            <span className="field__label">Current password</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              required
+            />
+          </label>
+        )}
         <label className="field">
           <span className="field__label">New password</span>
           <input
@@ -388,7 +549,7 @@ function PasswordSection() {
         {(localError ?? error) && <ErrorNotice message={(localError ?? error)!} />}
         <div className="button-row">
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Change password'}
+            {busy ? 'Saving…' : setting ? 'Set password' : 'Change password'}
           </button>
         </div>
       </form>
@@ -548,6 +709,9 @@ function ExportButton() {
 /* ---------- Danger zone ---------- */
 
 function DangerZone() {
+  const user = useMe()
+  // Accounts without a password confirm by typing their email instead.
+  const byEmail = !user.has_password
   const { logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -566,11 +730,12 @@ function DangerZone() {
     setBusy(true)
     setError(null)
     try {
-      await api.deleteAccount(password)
+      await api.deleteAccount(byEmail ? { email: password.trim() } : { password })
       await logout().catch(() => undefined)
       navigate('/register', { replace: true })
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 400 ? 'That password isn’t right.' : errorMessage(err))
+      const wrong = byEmail ? 'That isn’t your account email.' : 'That password isn’t right.'
+      setError(err instanceof ApiError && err.status === 400 ? wrong : errorMessage(err))
       setBusy(false)
     }
   }
@@ -593,10 +758,12 @@ function DangerZone() {
             You can export your data first.
           </p>
           <label className="field">
-            <span className="field__label">Type your password to confirm</span>
+            <span className="field__label">
+              {byEmail ? `Type your email (${user.email}) to confirm` : 'Type your password to confirm'}
+            </span>
             <input
-              type="password"
-              autoComplete="current-password"
+              type={byEmail ? 'email' : 'password'}
+              autoComplete={byEmail ? 'off' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required

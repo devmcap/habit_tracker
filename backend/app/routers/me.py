@@ -35,8 +35,13 @@ WRONG_PASSWORD = "Current password is incorrect"
 ACTIVITY_DAYS = 365
 
 
+NO_PASSWORD = "Your account has no password yet. Set one in Settings first."
+
+
 def check_password(user: models.User, password: str) -> None:
     # 400, not 401: the session is valid, only the confirmation failed.
+    if user.password_hash is None:
+        raise HTTPException(status_code=400, detail=NO_PASSWORD)
     if not verify_password(password, user.password_hash):
         raise HTTPException(status_code=400, detail=WRONG_PASSWORD)
 
@@ -117,8 +122,9 @@ def change_email(payload: schemas.EmailChange, user: CurrentUser, db: DbSession)
 
 @router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
 def change_password(payload: schemas.PasswordChange, auth: CurrentAuth, db: DbSession) -> None:
-    """Change the password and sign out every other session (this one stays)."""
-    check_password(auth.user, payload.current_password)
+    """Change (or, for social-only accounts, set) the password; signs out every other session."""
+    if auth.user.password_hash is not None:
+        check_password(auth.user, payload.current_password)
     auth.user.password_hash = hash_password(payload.new_password)
     revoke_other_sessions(db, auth.user.id, auth.session.id)
     db.commit()
@@ -250,6 +256,9 @@ def export_data(user: CurrentUser, db: DbSession):
         "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "format_version": 1,
         "profile": profile,
+        "connected_accounts": [
+            {"provider": i.provider, "email": i.email, "created_at": _iso(i.created_at)} for i in user.identities
+        ],
         "habits": habits,
         "tasks": tasks,
     }
@@ -263,7 +272,10 @@ def export_data(user: CurrentUser, db: DbSession):
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(payload: schemas.PasswordConfirm, user: CurrentUser, db: DbSession, response: Response) -> None:
     """Delete the user and all their data (habits, completions, tasks, sessions, avatar)."""
-    check_password(user, payload.password)
+    if user.password_hash is not None:
+        check_password(user, payload.password)
+    elif (payload.email or "").strip().lower() != user.email:
+        raise HTTPException(status_code=400, detail="Type your account email to confirm")
     avatar = user.avatar_path
     db.delete(user)
     db.commit()

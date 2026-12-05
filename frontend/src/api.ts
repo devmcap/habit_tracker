@@ -84,6 +84,26 @@ export interface User {
   reminder_time: string
   week_starts_on: WeekStart
   created_at: string
+  /** False for accounts created with Google/Apple/Facebook that never set a password. */
+  has_password: boolean
+}
+
+/** A social sign-in option configured on the server (`id` is google | apple | facebook | dev). */
+export interface AuthProvider {
+  id: string
+  name: string
+}
+
+export interface ConnectedIdentity {
+  provider: string
+  provider_name: string
+  email: string | null
+  created_at: string
+}
+
+export interface ConnectedAccounts {
+  has_password: boolean
+  identities: ConnectedIdentity[]
 }
 
 export interface UserUpdate {
@@ -272,6 +292,7 @@ export const api = {
     request<User>('POST', '/auth/register', data),
   login: (data: { email: string; password: string }) => request<User>('POST', '/auth/login', data),
   logout: () => request<void>('POST', '/auth/logout'),
+  providers: () => request<AuthProvider[]>('GET', '/auth/providers'),
 
   // Account
   me: () => request<User>('GET', '/me'),
@@ -291,7 +312,20 @@ export const api = {
   revokeOtherSessions: () => request<void>('POST', '/me/sessions/revoke-others'),
   stats: () => request<Stats>('GET', '/me/stats'),
   exportData: () => request<unknown>('GET', '/me/export'),
-  deleteAccount: (password: string) => request<void>('DELETE', '/me', { password }),
+  /** Accounts without a password confirm with their email instead. */
+  deleteAccount: (confirm: { password: string } | { email: string }) => request<void>('DELETE', '/me', confirm),
+
+  // Connected accounts (social sign-in)
+  connectedAccounts: () => request<ConnectedAccounts>('GET', '/me/identities'),
+  /** Starts linking; send the browser to the returned URL. */
+  linkProvider: (provider: string) =>
+    request<{ authorization_url: string }>('POST', `/me/identities/${encodeURIComponent(provider)}`),
+  unlinkProvider: (provider: string) => request<void>('DELETE', `/me/identities/${encodeURIComponent(provider)}`),
+}
+
+/** Full-page navigation that starts a social sign-in (the server redirects to the provider). */
+export function socialLoginUrl(provider: string, next: string): string {
+  return apiUrl(`/auth/oauth/${encodeURIComponent(provider)}/start?next=${encodeURIComponent(next)}`)
 }
 
 export function errorMessage(err: unknown): string {
