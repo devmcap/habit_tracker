@@ -1,0 +1,67 @@
+# Habit Tracker — Frontend
+
+React + Vite + TypeScript (strict) client for the habit tracker MVP.
+Mobile-first views: **Today**, **Habits**, **Tasks**, plus **Profile** (`/me`) and
+**Settings** (`/settings`). Login/registration at `/login` and `/register`; every other
+route requires a session and sends you back to the page you asked for after logging in.
+Demo account (after `backend/scripts/seed_demo.py`): `demo@example.com` / `demo12345`.
+
+## Requirements
+
+- Node.js 20+ (developed with Node 24) and npm
+- The backend API running on `http://localhost:8000` (see `../backend`)
+
+## Run
+
+```bash
+cd frontend
+npm install        # first time only
+npm run dev        # http://localhost:5173
+```
+
+The dev server proxies `/api/*` to the backend and strips the prefix:
+`GET /api/today?date=2026-12-05` → `GET http://localhost:8000/today?date=2026-12-05`.
+
+To point at a backend on another address:
+
+```bash
+API_TARGET=http://localhost:9000 npm run dev
+```
+
+To open it from your phone on the same Wi-Fi: `npm run dev -- --host`, then visit
+`http://<your-pc-ip>:5173`.
+
+## Other scripts
+
+| Command           | What it does                                         |
+| ----------------- | ---------------------------------------------------- |
+| `npm run build`   | Type-check (`tsc -b`) and build to `dist/`           |
+| `npm run preview` | Serve the production build locally                   |
+| `npm run lint`    | Lint with oxlint                                     |
+
+## Structure
+
+```
+src/
+  api.ts              Typed API client (all requests go through fetch('/api/...'), cookie session;
+                      a 401 signals the auth context, which redirects to /login)
+  auth.tsx            AuthProvider (GET /me), useAuth/useMe, RequireAuth route guard
+  image.ts            Client-side avatar crop (square) + resize (256 px) to WebP/JPEG
+  dates.ts            Local-date helpers (always local YYYY-MM-DD, never UTC)
+  reload.ts           "Backend is back" signal so pages reload after an outage
+  App.tsx             Routes, auth guard, shell (tab navigation + avatar), offline banner
+  components/
+    ui.tsx            Sheet (dialog), pickers, badges, empty/loading states
+    toast.tsx         Toast notifications (with Undo actions)
+    icons.tsx         Inline SVG icons
+    Avatar.tsx        User picture or initials
+  pages/
+    TodayPage.tsx     Today's habits + pending tasks, points, perfect day
+    HabitsPage.tsx    Habit list, create/edit, archive/restore
+    TasksPage.tsx     Task list with filter, create/edit, complete, delete
+    AuthPages.tsx     Login and register
+    ProfilePage.tsx   Avatar editor, profile, stats, 365-day activity heatmap
+    SettingsPage.tsx  Profile fields, timezone, week start, reminder, email/password,
+                      sessions, export, log out, delete account
+  index.css           All styles (CSS variables, light + dark themes)
+```

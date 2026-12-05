@@ -14,3 +14,9 @@ dist/
 
 # Secrets: never commit real credentials
 .env
+
+# Local SQLite databases
+*.db
+
+# User uploads (avatars) stored by the backend
+backend/uploads/

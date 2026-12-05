@@ -1,21 +1,32 @@
-from typing import Annotated
+"""FastAPI application: wiring only (CORS, routers, table creation)."""
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Habit Tracker API")
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-# Temporary in-memory data until phase 2 adds a database.
-# It resets every time the server restarts.
-HABITS: list[dict] = [
-    {"id": 1, "name": "Drink water", "done": True},
-    {"id": 2, "name": "Read 10 pages", "done": False},
-    {"id": 3, "name": "Walk 20 minutes", "done": False},
-]
+from app import models  # noqa: F401  (registers the tables on Base.metadata)
+from app.db import Base, engine
+from app.routers import auth, habits, me, tasks, today, uploads
 
 
-def get_habit_store() -> list[dict]:
-    """Provide the habits that endpoints read; tests can replace it with an override."""
-    return HABITS
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Temporary: Alembic migrations will replace this later.
+    Base.metadata.create_all(bind=engine)
+    yield
+
+
+app = FastAPI(title="Habit Tracker API", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
@@ -24,32 +35,9 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/habits")
-def list_habits(
-        store: Annotated[list[dict], Depends(get_habit_store)],
-        done: Annotated[
-            bool | None,
-            Query(description="Shows only done (true) or pending (false) habits. Omit it to get all habits."),
-        ] = None,
-        limit: Annotated[
-            int | None,
-            Query(ge=1, description="Maximum number of habits to return."),
-        ] = None,
-) -> list[dict]:
-    """List habits."""
-    habits = store
-    if done is not None:
-        habits = [habit for habit in store if habit["done"] == done]
-    return habits[:limit]
-
-
-@app.get("/habits/{habit_id}")
-def get_habit(
-        habit_id: int,
-        store: Annotated[list[dict], Depends(get_habit_store)],
-) -> dict:
-    """Return one habit by id, or 404 if it does not exist."""
-    for habit in store:
-        if habit["id"] == habit_id:
-            return habit
-    raise HTTPException(status_code=404, detail="Habit not found")
+app.include_router(auth.router)
+app.include_router(me.router)
+app.include_router(habits.router)
+app.include_router(tasks.router)
+app.include_router(today.router)
+app.include_router(uploads.router)

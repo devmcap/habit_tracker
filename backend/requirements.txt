@@ -1,2 +1,8 @@
 fastapi==0.162.0
 uvicorn==0.54.0
+sqlalchemy==2.1.10
+pydantic==2.14.2
+pytest==9.2.0
+httpx2==2.18.0
+python-multipart==0.0.34
+tzdata==2026.6

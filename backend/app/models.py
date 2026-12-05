@@ -1,0 +1,116 @@
+"""ORM models.
+
+Every habit and task belongs to one user (`user_id`); completions reach their
+user through the habit. Deleting a user deletes all of their rows (ORM cascades,
+so it works on SQLite without `PRAGMA foreign_keys`).
+"""
+
+import datetime as dt
+
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Time, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.config import DEFAULT_TIMEZONE
+from app.db import Base
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Stored normalized (trimmed, lowercase) so uniqueness is case-insensitive.
+    email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    display_name: Mapped[str] = mapped_column(String(50))
+    # Public handle, stored lowercase; optional.
+    username: Mapped[str | None] = mapped_column(String(30), unique=True, default=None)
+    bio: Mapped[str] = mapped_column(String(160), default="")
+    # File name inside UPLOAD_DIR/avatars, or NULL.
+    avatar_path: Mapped[str | None] = mapped_column(String(100), default=None)
+    # IANA name; decides what "today" means for this user (US3).
+    timezone: Mapped[str] = mapped_column(String(64), default=DEFAULT_TIMEZONE)
+    reminder_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    reminder_time: Mapped[dt.time] = mapped_column(Time, default=dt.time(8, 0))
+    # 0 = Monday, 6 = Sunday (display preference only).
+    week_starts_on: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    habits: Mapped[list["Habit"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    tasks: Mapped[list["Task"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    sessions: Mapped[list["UserSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+
+
+class UserSession(Base):
+    """A logged-in browser. The cookie holds a random token; only its hash is stored."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    user_agent: Mapped[str] = mapped_column(String(255), default="")
+
+    user: Mapped[User] = relationship(back_populates="sessions")
+
+
+class Habit(Base):
+    __tablename__ = "habits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    # Scheduled weekdays, 0 = Monday ... 6 = Sunday, stored sorted and unique.
+    weekdays: Mapped[list[int]] = mapped_column(JSON)
+    difficulty: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Archiving keeps the history; NULL means active.
+    archived_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+    user: Mapped[User] = relationship(back_populates="habits")
+    completions: Mapped[list["Completion"]] = relationship(
+        back_populates="habit", cascade="all, delete-orphan", order_by="Completion.completed_on"
+    )
+
+    @property
+    def archived(self) -> bool:
+        return self.archived_at is not None
+
+
+class Completion(Base):
+    """The fact "habit H was done on local date D". Source of truth for streaks and points."""
+
+    __tablename__ = "habit_completions"
+    __table_args__ = (UniqueConstraint("habit_id", "completed_on", name="uq_completion_habit_day"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id", ondelete="CASCADE"), index=True)
+    completed_on: Mapped[dt.date] = mapped_column(Date)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    habit: Mapped[Habit] = relationship(back_populates="completions")
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    due_date: Mapped[dt.date | None] = mapped_column(Date, default=None)
+    difficulty: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # NULL means pending.
+    completed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+    user: Mapped[User] = relationship(back_populates="tasks")
+
+    @property
+    def done(self) -> bool:
+        return self.completed_at is not None

@@ -1,0 +1,300 @@
+// Typed client for the habit tracker API.
+// Every request goes through `/api/...`; the Vite dev server strips the prefix
+// and forwards to the backend (see vite.config.ts).
+
+export type Difficulty = 'easy' | 'medium' | 'hard'
+
+/** Local calendar date, formatted `YYYY-MM-DD`. */
+export type ISODate = string
+
+export interface Habit {
+  id: number
+  name: string
+  /** 0 = Monday … 6 = Sunday */
+  weekdays: number[]
+  difficulty: Difficulty
+  points: number
+  archived: boolean
+  created_at: string
+  current_streak: number
+  best_streak: number
+}
+
+export interface TodayHabit extends Habit {
+  done_today: boolean
+  done_yesterday: boolean
+}
+
+export interface Task {
+  id: number
+  name: string
+  due_date: ISODate | null
+  difficulty: Difficulty
+  points: number
+  done: boolean
+  completed_at: string | null
+  overdue: boolean
+}
+
+export interface Today {
+  date: ISODate
+  habits: TodayHabit[]
+  tasks: Task[]
+  total_points: number
+  perfect_day: boolean
+}
+
+export interface Completion {
+  habit_id: number
+  completed_on: ISODate
+}
+
+export interface HabitCreate {
+  name: string
+  weekdays: number[]
+  difficulty: Difficulty
+}
+
+export type HabitUpdate = Partial<HabitCreate> & { archived?: boolean }
+
+export interface TaskCreate {
+  name: string
+  due_date?: ISODate | null
+  difficulty: Difficulty
+}
+
+export type TaskUpdate = Partial<TaskCreate> & { done?: boolean }
+
+export type TaskStatus = 'pending' | 'done' | 'all'
+
+/** 0 = weeks start on Monday, 6 = on Sunday. */
+export type WeekStart = 0 | 6
+
+export interface User {
+  id: number
+  email: string
+  display_name: string
+  username: string | null
+  bio: string
+  /** Path relative to the API root; pass it through `apiUrl()` before using it in <img>. */
+  avatar_url: string | null
+  timezone: string
+  reminder_enabled: boolean
+  /** `HH:MM:SS` */
+  reminder_time: string
+  week_starts_on: WeekStart
+  created_at: string
+}
+
+export interface UserUpdate {
+  display_name?: string
+  username?: string | null
+  bio?: string
+  timezone?: string
+  reminder_enabled?: boolean
+  reminder_time?: string
+  week_starts_on?: WeekStart
+}
+
+export interface SessionInfo {
+  id: number
+  created_at: string
+  last_seen_at: string
+  user_agent: string
+  current: boolean
+}
+
+export interface ActivityDay {
+  date: ISODate
+  count: number
+}
+
+export interface Stats {
+  total_points: number
+  member_since: string
+  habits_active: number
+  habits_archived: number
+  tasks_done: number
+  total_completions: number
+  best_streak_ever: { habit_name: string; length: number } | null
+  perfect_days: number
+  activity: ActivityDay[]
+}
+
+/** The backend answered, but with an error status. */
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/** The backend could not be reached at all (down, proxy failure, offline). */
+export class NetworkError extends Error {
+  constructor(message = 'Cannot reach the server.') {
+    super(message)
+    this.name = 'NetworkError'
+  }
+}
+
+type ConnectivityListener = (online: boolean) => void
+const listeners = new Set<ConnectivityListener>()
+
+/** Subscribe to "backend reachable / unreachable" changes. Returns an unsubscribe function. */
+export function onConnectivityChange(listener: ConnectivityListener): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function emitConnectivity(online: boolean): void {
+  listeners.forEach((l) => l(online))
+}
+
+const unauthorizedListeners = new Set<() => void>()
+
+/**
+ * Subscribe to "the session is gone" (any 401 outside the auth endpoints).
+ * The auth context uses it to drop the user, which sends the app to /login.
+ */
+export function onUnauthorized(listener: () => void): () => void {
+  unauthorizedListeners.add(listener)
+  return () => {
+    unauthorizedListeners.delete(listener)
+  }
+}
+
+/** Turn an API path (e.g. a user's `avatar_url`) into a URL the browser can load. */
+export function apiUrl(path: string): string {
+  return `/api${path}`
+}
+
+interface ValidationIssue {
+  loc?: (string | number)[]
+  msg?: string
+}
+
+function describeDetail(detail: unknown): string | null {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    const parts = (detail as ValidationIssue[])
+      .map((issue) => {
+        const field = issue.loc?.filter((p) => p !== 'body').join('.')
+        return field ? `${field}: ${issue.msg ?? 'invalid'}` : (issue.msg ?? null)
+      })
+      .filter((p): p is string => Boolean(p))
+    return parts.length > 0 ? parts.join('; ') : null
+  }
+  return null
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  const isForm = body instanceof FormData
+  try {
+    res = await fetch(apiUrl(path), {
+      method,
+      // The session is an HttpOnly cookie; same-origin through the dev proxy.
+      credentials: 'same-origin',
+      headers: body === undefined || isForm ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    })
+  } catch {
+    emitConnectivity(false)
+    throw new NetworkError()
+  }
+
+  const isJson = res.headers.get('content-type')?.includes('application/json') ?? false
+
+  // The dev proxy answers 5xx with a non-JSON body when the backend is down.
+  if (!isJson && (res.status === 502 || res.status === 503 || res.status === 504 || res.status === 500)) {
+    emitConnectivity(false)
+    throw new NetworkError()
+  }
+  emitConnectivity(true)
+
+  if (res.status === 204) return undefined as T
+
+  const data: unknown = isJson ? await res.json().catch(() => null) : null
+
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    unauthorizedListeners.forEach((l) => l())
+  }
+
+  if (!res.ok) {
+    const detail =
+      data && typeof data === 'object' && 'detail' in data ? describeDetail((data as { detail: unknown }).detail) : null
+    throw new ApiError(res.status, detail ?? `Request failed (${res.status})`)
+  }
+  return data as T
+}
+
+function qs(params: Record<string, string | boolean | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined) search.set(k, String(v))
+  }
+  const s = search.toString()
+  return s ? `?${s}` : ''
+}
+
+export const api = {
+  health: () => request<{ status: string }>('GET', '/health'),
+
+  // Habits
+  listHabits: (includeArchived = false) =>
+    request<Habit[]>('GET', `/habits${qs({ include_archived: includeArchived })}`),
+  createHabit: (data: HabitCreate) => request<Habit>('POST', '/habits', data),
+  updateHabit: (id: number, data: HabitUpdate) => request<Habit>('PATCH', `/habits/${id}`, data),
+  archiveHabit: (id: number) => request<void>('DELETE', `/habits/${id}`),
+
+  // Completions
+  completeHabit: (id: number, date: ISODate) =>
+    request<Completion>('POST', `/habits/${id}/completions`, { date }),
+  uncompleteHabit: (id: number, date: ISODate) =>
+    request<void>('DELETE', `/habits/${id}/completions/${date}`),
+
+  // Tasks
+  listTasks: (status: TaskStatus = 'pending') => request<Task[]>('GET', `/tasks${qs({ status })}`),
+  createTask: (data: TaskCreate) => request<Task>('POST', '/tasks', data),
+  updateTask: (id: number, data: TaskUpdate) => request<Task>('PATCH', `/tasks/${id}`, data),
+  deleteTask: (id: number) => request<void>('DELETE', `/tasks/${id}`),
+
+  // Today
+  today: (date: ISODate) => request<Today>('GET', `/today${qs({ date })}`),
+
+  // Auth
+  register: (data: { email: string; password: string; display_name: string }) =>
+    request<User>('POST', '/auth/register', data),
+  login: (data: { email: string; password: string }) => request<User>('POST', '/auth/login', data),
+  logout: () => request<void>('POST', '/auth/logout'),
+
+  // Account
+  me: () => request<User>('GET', '/me'),
+  updateMe: (data: UserUpdate) => request<User>('PATCH', '/me', data),
+  uploadAvatar: (image: Blob, filename: string) => {
+    const form = new FormData()
+    form.append('file', image, filename)
+    return request<User>('PUT', '/me/avatar', form)
+  },
+  removeAvatar: () => request<User>('DELETE', '/me/avatar'),
+  changeEmail: (new_email: string, current_password: string) =>
+    request<User>('POST', '/me/email', { new_email, current_password }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<void>('POST', '/me/password', { current_password, new_password }),
+  sessions: () => request<SessionInfo[]>('GET', '/me/sessions'),
+  revokeSession: (id: number) => request<void>('DELETE', `/me/sessions/${id}`),
+  revokeOtherSessions: () => request<void>('POST', '/me/sessions/revoke-others'),
+  stats: () => request<Stats>('GET', '/me/stats'),
+  exportData: () => request<unknown>('GET', '/me/export'),
+  deleteAccount: (password: string) => request<void>('DELETE', '/me', { password }),
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message
+  return 'Something went wrong.'
+}

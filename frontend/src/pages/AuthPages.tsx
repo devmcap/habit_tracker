@@ -1,0 +1,166 @@
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Link, Navigate, useLocation } from 'react-router'
+import { api, ApiError, errorMessage } from '../api'
+import { useAuth, type LoginRedirectState } from '../auth'
+import { ErrorNotice } from '../components/ui'
+
+/** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
+function useRedirectTarget(): string {
+  const from = (useLocation().state as LoginRedirectState | null)?.from
+  return from && !from.startsWith('/login') && !from.startsWith('/register') ? from : '/'
+}
+
+function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  return (
+    <div className="auth">
+      <div className="auth__brand">
+        <span className="brand-mark" aria-hidden />
+        Streaks
+      </div>
+      <div className="card auth__card">
+        <h1>{title}</h1>
+        <p className="muted">{subtitle}</p>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function LoginPage() {
+  const { user, setUser } = useAuth()
+  const location = useLocation()
+  const target = useRedirectTarget()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Logged in (already, or just now): leave the auth page.
+  if (user) return <Navigate to={target} replace />
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      setUser(await api.login({ email: email.trim(), password }))
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 401 ? 'That email and password don’t match. Try again.' : errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthShell title="Welcome back" subtitle="Log in to keep your streaks going.">
+      <form className="form" onSubmit={submit}>
+        <label className="field">
+          <span className="field__label">Email</span>
+          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+        </label>
+        <label className="field">
+          <span className="field__label">Password</span>
+          <input
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </label>
+        {error && <ErrorNotice message={error} />}
+        <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
+          {busy ? 'Logging in…' : 'Log in'}
+        </button>
+      </form>
+      <p className="auth__switch muted">
+        New here?{' '}
+        <Link to="/register" state={location.state}>
+          Create an account
+        </Link>
+      </p>
+    </AuthShell>
+  )
+}
+
+export function RegisterPage() {
+  const { user, setUser } = useAuth()
+  const location = useLocation()
+  const target = useRedirectTarget()
+  const [displayName, setDisplayName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  // Logged in (already, or just now): leave the auth page.
+  if (user) return <Navigate to={target} replace />
+
+  const tooShort = password.length > 0 && password.length < 8
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (password.length < 8) {
+      setError('Your password needs at least 8 characters.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      setUser(await api.register({ email: email.trim(), password, display_name: displayName.trim() }))
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 409
+          ? 'There’s already an account with this email. Try logging in instead.'
+          : errorMessage(err),
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <AuthShell title="Create your account" subtitle="Small habits, every day. It takes a minute.">
+      <form className="form" onSubmit={submit}>
+        <label className="field">
+          <span className="field__label">Your name</span>
+          <input
+            type="text"
+            autoComplete="name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            maxLength={50}
+            required
+            autoFocus
+          />
+        </label>
+        <label className="field">
+          <span className="field__label">Email</span>
+          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label className="field">
+          <span className="field__label">Password</span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            minLength={8}
+            required
+          />
+          <span className={`field__hint${tooShort ? ' field__hint--error' : ''}`}>At least 8 characters.</span>
+        </label>
+        {error && <ErrorNotice message={error} />}
+        <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
+          {busy ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
+      <p className="auth__switch muted">
+        Already have an account?{' '}
+        <Link to="/login" state={location.state}>
+          Log in
+        </Link>
+      </p>
+    </AuthShell>
+  )
+}
