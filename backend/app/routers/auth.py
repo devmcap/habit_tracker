@@ -43,8 +43,10 @@ def register(payload: schemas.RegisterIn, request: Request, response: Response, 
 def login(payload: schemas.LoginIn, request: Request, response: Response, db: DbSession):
     user = db.scalar(select(models.User).where(models.User.email == payload.email))
     # Always run the hash so unknown emails are not faster to reject.
-    valid = verify_password(payload.password, user.password_hash if user else DUMMY_PASSWORD_HASH)
-    if user is None or not valid:
+    # Social-only accounts have no password: they can only sign in through their provider.
+    has_password = user is not None and user.password_hash is not None
+    valid = verify_password(payload.password, user.password_hash if has_password else DUMMY_PASSWORD_HASH)
+    if not has_password or not valid:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=BAD_CREDENTIALS)
     start_session(db, user, request, response)
     return user_out(user)

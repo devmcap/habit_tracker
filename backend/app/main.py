@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import models  # noqa: F401  (registers the tables on Base.metadata)
 from app.db import Base, engine
-from app.routers import auth, habits, me, tasks, today, uploads
+from app import dev_provider
+from app.routers import auth, habits, me, oauth, tasks, today, uploads
 
 
 @asynccontextmanager
@@ -36,6 +37,9 @@ def health() -> dict[str, str]:
 
 
 app.include_router(auth.router)
+app.include_router(oauth.router)
+# DEV ONLY fake OAuth provider; every route answers 404 unless explicitly enabled.
+app.include_router(dev_provider.router)
 app.include_router(me.router)
 app.include_router(habits.router)
 app.include_router(tasks.router)

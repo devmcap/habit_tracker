@@ -31,6 +31,11 @@ API_TARGET=http://localhost:9000 npm run dev
 To open it from your phone on the same Wi-Fi: `npm run dev -- --host`, then visit
 `http://<your-pc-ip>:5173`.
 
+Social sign-in buttons appear only for providers the backend has configured (see
+`backend/README.md`, "Social sign-in"). Provider sign-in is a full-page navigation to
+`/api/auth/oauth/<id>/start`, so it needs the proxy on the same origin as the frontend.
+For local testing without real credentials, start the backend with `AUTH_DEV_PROVIDER=1`.
+
 ## Other scripts
 
 | Command           | What it does                                         |
@@ -55,6 +60,7 @@ src/
     toast.tsx         Toast notifications (with Undo actions)
     icons.tsx         Inline SVG icon set (one stroke style) + tally brand mark
     Avatar.tsx        User picture or initials
+    SocialButtons.tsx Provider buttons (brand logos/colours), GET /auth/providers, error texts
   onboarding/
     strings.ts        Every string of the welcome flow + Language and region settings (to translate)
     options.ts        Country codes, languages, goals, starter-habit suggestions, browser defaults
@@ -64,11 +70,13 @@ src/
     TodayPage.tsx     Today's habits + pending tasks, points, perfect day
     HabitsPage.tsx    Habit list, create/edit, archive/restore
     TasksPage.tsx     Task list with filter, create/edit, complete, delete
-    AuthPages.tsx     Login and register
     WelcomePage.tsx   /welcome: language, name, country + timezone, goals, starter habits, done.
                       Logged-in users with onboarded=false are always sent here first.
+    AuthPages.tsx     Login and register ("Continue with Google/Apple/Facebook" + email form;
+                      shows ?error= from a failed provider sign-in)
     ProfilePage.tsx   Avatar editor, profile, stats, 365-day activity heatmap
-    SettingsPage.tsx  Profile fields, timezone, week start, reminder, email/password,
+    SettingsPage.tsx  Profile fields, timezone, week start, reminder, connected accounts
+                      (link/unlink providers), email/password (set one if signed up socially),
                       sessions, export, log out, delete account
   index.css           Imports the style layers below, in order
   styles/
@@ -78,4 +86,5 @@ src/
     components.css    Buttons, rows, check boxes, tally, forms, sheet, toast...
     pages.css         Page-specific styles (Today, Habits, Tasks, auth, Profile, Settings)
     welcome.css       Welcome flow and the shared pickers
+    social.css        Provider buttons (official brand colours), "or" divider, connected accounts
 ```

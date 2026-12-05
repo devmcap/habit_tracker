@@ -33,6 +33,8 @@ export const fieldErrors = {
   timezoneUnknown: 'Pick a timezone from the list',
   reminderTimeRequired: 'Pick a time for the reminder',
   deletePasswordRequired: 'Type your password to confirm',
+  deleteEmailRequired: 'Type your account email to confirm',
+  deleteEmailWrong: 'That isn’t your account email',
 
   // Habits and tasks
   habitNameRequired: 'Give the habit a name',

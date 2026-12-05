@@ -137,6 +137,7 @@ def user_out(user: models.User) -> schemas.UserOut:
         goals=list(user.goals or []),
         onboarded=user.onboarded_at is not None,
         created_at=as_utc(user.created_at),
+        has_password=user.password_hash is not None,
     )
 
 

@@ -1,13 +1,21 @@
 import type { ReactNode } from 'react'
-import { Link, Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api'
 import { useAuth, type LoginRedirectState } from '../auth'
 import { TallyMark } from '../components/icons'
+import { providerName, SocialButtons, socialErrorMessage, useProviders } from '../components/SocialButtons'
 import { ErrorNotice } from '../components/ui'
 import { Field, RequiredLegend } from '../forms/Field'
 import { fieldErrors, formErrors } from '../forms/messages'
 import { checkEmail, checkNewPassword, isBlank } from '../forms/rules'
 import { useForm } from '../forms/useForm'
+
+/** Error from a failed provider redirect (`/login?error=access_denied&provider=google`). */
+function useSocialError(): string | null {
+  const [params] = useSearchParams()
+  const code = params.get('error')
+  return code ? socialErrorMessage(code, providerName(params.get('provider') ?? '')) : null
+}
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
 function useRedirectTarget(): string {
@@ -42,6 +50,8 @@ export function LoginPage() {
       password: v.password.length === 0 ? fieldErrors.passwordRequired : null,
     }),
   })
+  const socialError = useSocialError()
+  const providers = useProviders()
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -56,6 +66,8 @@ export function LoginPage() {
 
   return (
     <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
+      {socialError && !form.formError && <ErrorNotice message={socialError} />}
+      <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
         <RequiredLegend />
         <Field id={form.id('email')} label="Email" required error={form.errors.email}>
@@ -91,6 +103,7 @@ export function RegisterPage() {
       password: checkNewPassword(v.password),
     }),
   })
+  const providers = useProviders()
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -104,6 +117,7 @@ export function RegisterPage() {
 
   return (
     <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
+      <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
         <RequiredLegend />
         <Field id={form.id('display_name')} label="Your name" required error={form.errors.display_name}>
