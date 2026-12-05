@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, ApiError, errorMessage, NetworkError, type SessionInfo, type WeekStart } from '../api'
+import { api, errorMessage, NetworkError, type SessionInfo, type WeekStart } from '../api'
 import { useAuth, useMe } from '../auth'
 import { ChevronLeftIcon, DownloadIcon, LogoutIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
+import { Field, FieldError, RequiredLegend } from '../forms/Field'
+import { fieldErrors } from '../forms/messages'
+import { checkEmail, checkNewPassword, checkUsername, isBlank } from '../forms/rules'
+import { useForm } from '../forms/useForm'
 
 export default function SettingsPage() {
   const { logout } = useAuth()
@@ -68,26 +72,10 @@ function SettingsCard({
   )
 }
 
-/** Small helper for "saving / error" state shared by the section forms. */
-function useSubmit() {
+/** Toast on success; the form handles errors itself. */
+function useSaved() {
   const toast = useToast()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const run = async (action: () => Promise<void>, success: string) => {
-    setBusy(true)
-    setError(null)
-    try {
-      await action()
-      toast({ message: success, kind: 'success' })
-      return true
-    } catch (err) {
-      setError(errorMessage(err))
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, error, run }
+  return (message: string) => toast({ message, kind: 'success' })
 }
 
 /* ---------- Profile ---------- */
@@ -95,52 +83,72 @@ function useSubmit() {
 function ProfileSection() {
   const user = useMe()
   const { setUser } = useAuth()
-  const [displayName, setDisplayName] = useState(user.display_name)
-  const [username, setUsername] = useState(user.username ?? '')
-  const [bio, setBio] = useState(user.bio)
-  const { busy, error, run } = useSubmit()
+  const saved = useSaved()
+  const form = useForm({
+    initial: { display_name: user.display_name, username: user.username ?? '', bio: user.bio },
+    validate: (v) => ({
+      display_name: isBlank(v.display_name) ? fieldErrors.displayNameRequired : null,
+      username: checkUsername(v.username),
+      bio: v.bio.trim().length > 160 ? fieldErrors.tooLong(160) : null,
+    }),
+  })
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    void run(async () => {
-      setUser(await api.updateMe({ display_name: displayName.trim(), username: username.trim() || null, bio: bio.trim() }))
-    }, 'Profile saved')
-  }
+  const submit = form.handleSubmit(
+    async (v) => {
+      setUser(
+        await api.updateMe({
+          display_name: v.display_name.trim(),
+          username: v.username.trim() || null,
+          bio: v.bio.trim(),
+        }),
+      )
+      saved('Profile saved')
+    },
+    { status: { 409: ['username', fieldErrors.usernameTaken] } },
+  )
 
   return (
     <SettingsCard title="Profile">
-      <form className="form" onSubmit={submit}>
-        <label className="field">
-          <span className="field__label">Display name</span>
-          <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={50} required />
-        </label>
-        <label className="field">
-          <span className="field__label">Username</span>
-          <div className="input-prefix">
-            <span aria-hidden>@</span>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value.replace(/^@/, ''))}
-              placeholder="optional"
-              maxLength={30}
-              pattern="[A-Za-z0-9_]{3,30}"
-              title="3–30 letters, numbers or underscores"
-              autoCapitalize="none"
-              spellCheck={false}
-            />
-          </div>
-          <span className="field__hint">3–30 letters, numbers or underscores.</span>
-        </label>
-        <label className="field">
-          <span className="field__label">Bio</span>
-          <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} />
-          <span className="field__hint">{160 - bio.length} characters left</span>
-        </label>
-        {error && <ErrorNotice message={error} />}
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <RequiredLegend />
+        <Field id={form.id('display_name')} label="Display name" required error={form.errors.display_name}>
+          <input type="text" {...form.input('display_name')} maxLength={50} required />
+        </Field>
+        <Field
+          id={form.id('username')}
+          label="Username"
+          optional
+          hint={form.errors.username ? undefined : '3–30 letters, numbers or underscores.'}
+          error={form.errors.username}
+        >
+          {(aria) => (
+            <div className="input-prefix">
+              <span aria-hidden>@</span>
+              <input
+                type="text"
+                {...form.input('username')}
+                {...aria}
+                onChange={(e) => form.setValue('username', e.target.value.replace(/^@/, ''))}
+                maxLength={30}
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            </div>
+          )}
+        </Field>
+        <Field
+          id={form.id('bio')}
+          label="Bio"
+          optional
+          hint={`${160 - form.values.bio.length} characters left`}
+          error={form.errors.bio}
+        >
+          <textarea {...form.input('bio')} maxLength={160} rows={3} />
+        </Field>
+        {form.formError && <ErrorNotice message={form.formError} />}
         <div className="button-row">
-          <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save profile'}
+          <button type="submit" className="btn btn--primary" disabled={form.submitting}>
+            {form.submitting ? 'Saving…' : 'Save profile'}
           </button>
         </div>
       </form>
@@ -206,34 +214,52 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: str
 function PreferencesSection() {
   const user = useMe()
   const { setUser } = useAuth()
-  const [timezone, setTimezone] = useState(user.timezone)
-  const [weekStartsOn, setWeekStartsOn] = useState<WeekStart>(user.week_starts_on)
-  const [reminderEnabled, setReminderEnabled] = useState(user.reminder_enabled)
-  const [reminderTime, setReminderTime] = useState(user.reminder_time.slice(0, 5))
-  const { busy, error, run } = useSubmit()
+  const saved = useSaved()
+  const zones = useMemo(() => allTimezones(), [])
+  const form = useForm({
+    initial: {
+      timezone: user.timezone,
+      week_starts_on: user.week_starts_on,
+      reminder_enabled: user.reminder_enabled,
+      reminder_time: user.reminder_time.slice(0, 5),
+    },
+    validate: (v) => ({
+      timezone: isBlank(v.timezone)
+        ? fieldErrors.timezoneRequired
+        : v.timezone !== user.timezone && !zones.includes(v.timezone)
+          ? fieldErrors.timezoneUnknown
+          : null,
+      reminder_time: v.reminder_enabled && isBlank(v.reminder_time) ? fieldErrors.reminderTimeRequired : null,
+    }),
+  })
+  const v = form.values
+  const reminderErrorId = `${form.id('reminder_time')}-error`
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    void run(async () => {
-      setUser(
-        await api.updateMe({
-          timezone,
-          week_starts_on: weekStartsOn,
-          reminder_enabled: reminderEnabled,
-          reminder_time: reminderTime,
-        }),
-      )
-    }, 'Preferences saved')
-  }
+  const submit = form.handleSubmit(async (values) => {
+    setUser(
+      await api.updateMe({
+        timezone: values.timezone,
+        week_starts_on: values.week_starts_on,
+        reminder_enabled: values.reminder_enabled,
+        ...(values.reminder_time ? { reminder_time: values.reminder_time } : {}),
+      }),
+    )
+    saved('Preferences saved')
+  })
 
   return (
     <SettingsCard title="Preferences">
-      <form className="form" onSubmit={submit}>
-        <div className="field">
-          <span className="field__label">Timezone</span>
-          <span className="field__hint">Decides when your day starts and ends.</span>
-          <TimezonePicker value={timezone} onChange={setTimezone} />
-        </div>
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <Field
+          id={form.id('timezone')}
+          label="Timezone"
+          required
+          group
+          hint="Decides when your day starts and ends."
+          error={form.errors.timezone}
+        >
+          <TimezonePicker value={v.timezone} onChange={(tz) => form.setValue('timezone', tz)} />
+        </Field>
 
         <div className="field">
           <span className="field__label">Week starts on</span>
@@ -241,14 +267,14 @@ function PreferencesSection() {
             {([
               [0, 'Monday'],
               [6, 'Sunday'],
-            ] as const).map(([v, label]) => (
+            ] as const).map(([value, label]) => (
               <button
-                key={v}
+                key={value}
                 type="button"
                 role="radio"
-                aria-checked={weekStartsOn === v}
-                className={`segmented__opt${weekStartsOn === v ? ' is-active' : ''}`}
-                onClick={() => setWeekStartsOn(v)}
+                aria-checked={v.week_starts_on === value}
+                className={`segmented__opt${v.week_starts_on === value ? ' is-active' : ''}`}
+                onClick={() => form.setValue('week_starts_on', value as WeekStart)}
               >
                 {label}
               </button>
@@ -259,23 +285,39 @@ function PreferencesSection() {
         <div className="field">
           <span className="field__label">Daily reminder</span>
           <label className="switch-row switch-row--flush">
-            <input type="checkbox" checked={reminderEnabled} onChange={(e) => setReminderEnabled(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={v.reminder_enabled}
+              onChange={(e) => form.setValue('reminder_enabled', e.target.checked)}
+            />
             <span className="switch" aria-hidden />
             Remind me every day
           </label>
-          {reminderEnabled && (
+          {v.reminder_enabled && (
             <label className="inline-field">
-              <span>at</span>
-              <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} required />
+              <span>
+                at
+                <span className="field__req" aria-hidden>
+                  *
+                </span>
+              </span>
+              <input
+                type="time"
+                {...form.input('reminder_time')}
+                aria-invalid={form.errors.reminder_time ? true : undefined}
+                aria-describedby={form.errors.reminder_time ? reminderErrorId : undefined}
+                required
+              />
             </label>
           )}
+          {v.reminder_enabled && <FieldError id={reminderErrorId} message={form.errors.reminder_time} />}
           <span className="field__hint">Reminder emails aren’t sent yet. Your choice is saved for when they are.</span>
         </div>
 
-        {error && <ErrorNotice message={error} />}
+        {form.formError && <ErrorNotice message={form.formError} />}
         <div className="button-row">
-          <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save preferences'}
+          <button type="submit" className="btn btn--primary" disabled={form.submitting}>
+            {form.submitting ? 'Saving…' : 'Save preferences'}
           </button>
         </div>
       </form>
@@ -288,42 +330,41 @@ function PreferencesSection() {
 function EmailSection() {
   const user = useMe()
   const { setUser } = useAuth()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const { busy, error, run } = useSubmit()
+  const saved = useSaved()
+  const form = useForm({
+    initial: { email: '', password: '' },
+    validate: (v) => ({
+      email: checkEmail(v.email),
+      password: v.password.length === 0 ? fieldErrors.currentPasswordRequired : null,
+    }),
+  })
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const ok = await run(async () => {
-      setUser(await api.changeEmail(email.trim(), password))
-    }, 'Email updated')
-    if (ok) {
-      setEmail('')
-      setPassword('')
-    }
-  }
+  const submit = form.handleSubmit(
+    async (v) => {
+      setUser(await api.changeEmail(v.email.trim(), v.password))
+      saved('Email updated')
+      form.reset()
+    },
+    {
+      fields: { new_email: 'email', current_password: 'password' },
+      status: { 409: ['email', fieldErrors.emailTaken], 400: ['password', fieldErrors.currentPasswordWrong] },
+    },
+  )
 
   return (
     <SettingsCard title="Email" description={`You log in with ${user.email}.`}>
-      <form className="form" onSubmit={(e) => void submit(e)}>
-        <label className="field">
-          <span className="field__label">New email</span>
-          <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label className="field">
-          <span className="field__label">Current password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </label>
-        {error && <ErrorNotice message={error} />}
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <RequiredLegend />
+        <Field id={form.id('email')} label="New email" required error={form.errors.email}>
+          <input type="email" autoComplete="email" {...form.input('email')} required />
+        </Field>
+        <Field id={form.id('password')} label="Current password" required error={form.errors.password}>
+          <input type="password" autoComplete="current-password" {...form.input('password')} required />
+        </Field>
+        {form.formError && <ErrorNotice message={form.formError} />}
         <div className="button-row">
-          <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Change email'}
+          <button type="submit" className="btn btn--primary" disabled={form.submitting}>
+            {form.submitting ? 'Saving…' : 'Change email'}
           </button>
         </div>
       </form>
@@ -332,63 +373,56 @@ function EmailSection() {
 }
 
 function PasswordSection() {
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [confirm, setConfirm] = useState('')
-  const [localError, setLocalError] = useState<string | null>(null)
-  const { busy, error, run } = useSubmit()
+  const saved = useSaved()
+  const form = useForm({
+    initial: { current: '', next: '', confirm: '' },
+    validate: (v) => ({
+      current: v.current.length === 0 ? fieldErrors.currentPasswordRequired : null,
+      next: checkNewPassword(v.next, fieldErrors.newPasswordRequired),
+      confirm:
+        v.confirm.length === 0
+          ? fieldErrors.confirmPasswordRequired
+          : v.confirm !== v.next
+            ? fieldErrors.passwordsDontMatch
+            : null,
+    }),
+  })
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setLocalError(null)
-    if (next.length < 8) return setLocalError('The new password needs at least 8 characters.')
-    if (next !== confirm) return setLocalError('The new passwords don’t match.')
-    const ok = await run(() => api.changePassword(current, next), 'Password changed. Other devices were signed out.')
-    if (ok) {
-      setCurrent('')
-      setNext('')
-      setConfirm('')
-    }
-  }
+  const submit = form.handleSubmit(
+    async (v) => {
+      await api.changePassword(v.current, v.next)
+      saved('Password changed. Other devices were signed out.')
+      form.reset()
+    },
+    {
+      fields: { current_password: 'current', new_password: 'next' },
+      status: { 400: ['current', fieldErrors.currentPasswordWrong] },
+    },
+  )
 
   return (
     <SettingsCard title="Password" description="Changing it signs you out on every other device.">
-      <form className="form" onSubmit={(e) => void submit(e)}>
-        <label className="field">
-          <span className="field__label">Current password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-            required
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">New password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-            minLength={8}
-            required
-          />
-        </label>
-        <label className="field">
-          <span className="field__label">Repeat new password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            required
-          />
-        </label>
-        {(localError ?? error) && <ErrorNotice message={(localError ?? error)!} />}
+      <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+        <RequiredLegend />
+        <Field id={form.id('current')} label="Current password" required error={form.errors.current}>
+          <input type="password" autoComplete="current-password" {...form.input('current')} required />
+        </Field>
+        <Field
+          id={form.id('next')}
+          label="New password"
+          required
+          hint={form.errors.next ? undefined : 'At least 8 characters.'}
+          error={form.errors.next}
+        >
+          <input type="password" autoComplete="new-password" {...form.input('next')} minLength={8} required />
+        </Field>
+        <Field id={form.id('confirm')} label="Repeat new password" required error={form.errors.confirm}>
+          <input type="password" autoComplete="new-password" {...form.input('confirm')} required />
+        </Field>
+        {form.formError && <ErrorNotice message={form.formError} />}
         <div className="button-row">
-          <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Change password'}
+          <button type="submit" className="btn btn--primary" disabled={form.submitting}>
+            {form.submitting ? 'Saving…' : 'Change password'}
           </button>
         </div>
       </form>
@@ -551,29 +585,24 @@ function DangerZone() {
   const { logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const [password, setPassword] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const form = useForm({
+    initial: { password: '' },
+    validate: (v) => ({ password: v.password.length === 0 ? fieldErrors.deletePasswordRequired : null }),
+  })
 
   const close = () => {
     setOpen(false)
-    setPassword('')
-    setError(null)
+    form.reset()
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      await api.deleteAccount(password)
+  const submit = form.handleSubmit(
+    async (v) => {
+      await api.deleteAccount(v.password)
       await logout().catch(() => undefined)
       navigate('/register', { replace: true })
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 400 ? 'That password isn’t right.' : errorMessage(err))
-      setBusy(false)
-    }
-  }
+    },
+    { status: { 400: ['password', fieldErrors.currentPasswordWrong] } },
+  )
 
   return (
     <SettingsCard
@@ -587,28 +616,21 @@ function DangerZone() {
         </button>
       </div>
       <Sheet title="Delete your account?" open={open} onClose={close}>
-        <form className="form" onSubmit={(e) => void submit(e)}>
+        <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
           <p>
             This permanently deletes everything: habits, streaks, points, tasks and your profile. It can’t be undone.
             You can export your data first.
           </p>
-          <label className="field">
-            <span className="field__label">Type your password to confirm</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </label>
-          {error && <ErrorNotice message={error} />}
+          <Field id={form.id('password')} label="Type your password to confirm" required error={form.errors.password}>
+            <input type="password" autoComplete="current-password" {...form.input('password')} required />
+          </Field>
+          {form.formError && <ErrorNotice message={form.formError} />}
           <div className="button-row">
-            <button type="button" className="btn btn--secondary" onClick={close} disabled={busy}>
+            <button type="button" className="btn btn--secondary" onClick={close} disabled={form.submitting}>
               Cancel
             </button>
-            <button type="submit" className="btn btn--danger" disabled={busy || password.length === 0}>
-              {busy ? 'Deleting…' : 'Delete my account'}
+            <button type="submit" className="btn btn--danger" disabled={form.submitting}>
+              {form.submitting ? 'Deleting…' : 'Delete my account'}
             </button>
           </div>
         </form>

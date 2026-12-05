@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage, NetworkError, type Difficulty, type Task, type TaskStatus } from '../api'
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { CheckBox, DifficultyLabel, DifficultyPicker, EmptyState, ErrorNotice, Sheet, SkeletonList, Unavailable } from '../components/ui'
 import { addDays, dueLabel, todayISO, toLocalISODate } from '../dates'
 import { useReloadSignal } from '../reload'
+import { Field, RequiredLegend } from '../forms/Field'
+import { fieldErrors } from '../forms/messages'
+import { isBlank } from '../forms/rules'
+import { useForm } from '../forms/useForm'
 
 type Editing = { mode: 'create' } | { mode: 'edit'; task: Task } | null
 
@@ -232,86 +236,76 @@ function TaskForm({
   initial?: Task
   onSaved: (task: Task, isNew: boolean) => void | Promise<void>
 }) {
-  const [name, setName] = useState(initial?.name ?? '')
-  const [dueDate, setDueDate] = useState<string>(initial?.due_date ?? '')
-  const [difficulty, setDifficulty] = useState<Difficulty>(initial?.difficulty ?? 'medium')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const form = useForm({
+    initial: {
+      name: initial?.name ?? '',
+      due_date: initial?.due_date ?? '',
+      difficulty: initial?.difficulty ?? ('medium' as Difficulty),
+    },
+    validate: (v) => ({
+      name: isBlank(v.name) ? fieldErrors.taskNameRequired : null,
+    }),
+  })
+  const dueDate = form.values.due_date
+  const setDueDate = (d: string) => form.setValue('due_date', d)
 
   const [{ today, tomorrow }] = useState(() => ({
     today: todayISO(),
     tomorrow: toLocalISODate(addDays(new Date(), 1)),
   }))
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim() || saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      const payload = { name: name.trim(), due_date: dueDate || null, difficulty }
-      const saved = initial ? await api.updateTask(initial.id, payload) : await api.createTask(payload)
-      await onSaved(saved, !initial)
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const submit = form.handleSubmit(async (v) => {
+    const payload = { name: v.name.trim(), due_date: v.due_date || null, difficulty: v.difficulty }
+    const saved = initial ? await api.updateTask(initial.id, payload) : await api.createTask(payload)
+    await onSaved(saved, !initial)
+  })
 
   return (
-    <form className="form" onSubmit={submit}>
-      <label className="field">
-        <span className="field__label">Name</span>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Call the dentist"
-          maxLength={200}
-          autoFocus
-          required
-        />
-      </label>
+    <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
+      <RequiredLegend />
+      <Field id={form.id('name')} label="Name" required error={form.errors.name}>
+        <input type="text" {...form.input('name')} placeholder="e.g. Call the dentist" maxLength={200} autoFocus required />
+      </Field>
 
-      <div className="field">
-        <span className="field__label">
-          Due date <span className="muted">(optional)</span>
-        </span>
-        <div className="date-row">
-          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Due date" />
-          {dueDate && (
-            <button type="button" className="icon-btn" aria-label="Clear due date" onClick={() => setDueDate('')}>
-              <CloseIcon size={18} />
-            </button>
-          )}
-        </div>
-        <div className="presets">
-          <button type="button" className={`preset${dueDate === today ? ' is-on' : ''}`} onClick={() => setDueDate(today)}>
-            Today
-          </button>
-          <button
-            type="button"
-            className={`preset${dueDate === tomorrow ? ' is-on' : ''}`}
-            onClick={() => setDueDate(tomorrow)}
-          >
-            Tomorrow
-          </button>
-          <button type="button" className={`preset${dueDate === '' ? ' is-on' : ''}`} onClick={() => setDueDate('')}>
-            No date
-          </button>
-        </div>
-      </div>
+      <Field id={form.id('due_date')} label="Due date" optional error={form.errors.due_date}>
+        {(aria) => (
+          <>
+            <div className="date-row">
+              <input type="date" {...form.input('due_date')} {...aria} />
+              {dueDate && (
+                <button type="button" className="icon-btn" aria-label="Clear due date" onClick={() => setDueDate('')}>
+                  <CloseIcon size={18} />
+                </button>
+              )}
+            </div>
+            <div className="presets">
+              <button type="button" className={`preset${dueDate === today ? ' is-on' : ''}`} onClick={() => setDueDate(today)}>
+                Today
+              </button>
+              <button
+                type="button"
+                className={`preset${dueDate === tomorrow ? ' is-on' : ''}`}
+                onClick={() => setDueDate(tomorrow)}
+              >
+                Tomorrow
+              </button>
+              <button type="button" className={`preset${dueDate === '' ? ' is-on' : ''}`} onClick={() => setDueDate('')}>
+                No date
+              </button>
+            </div>
+          </>
+        )}
+      </Field>
 
       <div className="field">
         <span className="field__label">Difficulty</span>
-        <DifficultyPicker value={difficulty} onChange={setDifficulty} />
+        <DifficultyPicker value={form.values.difficulty} onChange={(d) => form.setValue('difficulty', d)} />
       </div>
 
-      {error && <ErrorNotice message={error} />}
+      {form.formError && <ErrorNotice message={form.formError} />}
 
-      <button type="submit" className="btn btn--primary btn--block" disabled={!name.trim() || saving}>
-        {saving ? 'Saving…' : initial ? 'Save changes' : 'Add task'}
+      <button type="submit" className="btn btn--primary btn--block" disabled={form.submitting}>
+        {form.submitting ? 'Saving…' : initial ? 'Save changes' : 'Add task'}
       </button>
     </form>
   )

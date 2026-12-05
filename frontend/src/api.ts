@@ -124,11 +124,14 @@ export interface Stats {
 /** The backend answered, but with an error status. */
 export class ApiError extends Error {
   readonly status: number
+  /** The raw `detail` the backend sent (a string, or FastAPI's list of validation issues). */
+  readonly detail: unknown
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, detail?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.detail = detail
   }
 }
 
@@ -226,9 +229,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   if (!res.ok) {
-    const detail =
-      data && typeof data === 'object' && 'detail' in data ? describeDetail((data as { detail: unknown }).detail) : null
-    throw new ApiError(res.status, detail ?? `Request failed (${res.status})`)
+    const rawDetail = data && typeof data === 'object' && 'detail' in data ? (data as { detail: unknown }).detail : undefined
+    const detail = rawDetail === undefined ? null : describeDetail(rawDetail)
+    throw new ApiError(res.status, detail ?? `Request failed (${res.status})`, rawDetail)
   }
   return data as T
 }
