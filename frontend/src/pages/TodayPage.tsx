@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, NetworkError, type Task, type Today, type TodayHabit } from '../api'
 import { PlusIcon, TallyMark, UndoIcon } from '../components/icons'
@@ -34,7 +34,7 @@ export default function TodayPage() {
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState<Set<string>>(new Set())
   const [justDone, setJustDone] = useState<Set<number>>(new Set())
-  const [celebrate, setCelebrate] = useState(false)
+  const [celebration, setCelebration] = useState<number | null>(null)
   // Tasks completed from this screen today, kept visible so they can be undone.
   const [completedHere, setCompletedHere] = useState<Task[]>([])
   const taskForm = useForm({
@@ -42,34 +42,42 @@ export default function TodayPage() {
     validate: ({ name }) => ({ name: name.trim() ? null : fieldErrors.taskNameRequired }),
   })
 
-  const wasPerfect = useRef<boolean | null>(null)
+  const shownDate = useRef(date)
+  const confirmedToday = useRef<Today | null>(null)
+  const latestLoad = useRef(0)
+  const pendingHabitChanges = useRef(new Map<string, number>())
+  const nextCelebration = useRef(0)
 
-  const load = useCallback(
-    async (opts: { silent?: boolean } = {}) => {
-      const current = todayISO()
-      if (current !== date) {
-        setDate(current)
-        setCompletedHere([])
-      }
-      if (!opts.silent) setLoading(true)
-      try {
-        const today = await api.today(current)
-        setData(today)
-        setError(null)
-        // Celebrate the moment a day becomes perfect (not on first load).
-        if (wasPerfect.current === false && today.perfect_day) {
-          setCelebrate(true)
-          window.setTimeout(() => setCelebrate(false), 2600)
-        }
-        wasPerfect.current = today.perfect_day
-      } catch (err) {
+  const load = useCallback(async (opts: { silent?: boolean } = {}) => {
+    const request = ++latestLoad.current
+    const current = todayISO()
+    if (current !== shownDate.current) {
+      shownDate.current = current
+      confirmedToday.current = null
+      setDate(current)
+      setData(null)
+      setCompletedHere([])
+      setJustDone(new Set())
+      setCelebration(null)
+      setLoading(true)
+    }
+    if (!opts.silent) setLoading(true)
+    try {
+      const today = await api.today(current)
+      if (request !== latestLoad.current || current !== todayISO()) return
+      // The final pending write refreshes again, so this snapshot cannot overwrite optimistic changes.
+      if (pendingHabitChanges.current.has(current)) return
+      confirmedToday.current = today
+      setData(today)
+      setError(null)
+    } catch (err) {
+      if (request === latestLoad.current && current === todayISO()) {
         setError(err instanceof NetworkError ? null : err)
-      } finally {
-        setLoading(false)
       }
-    },
-    [date],
-  )
+    } finally {
+      if (request === latestLoad.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
     void load()
@@ -83,6 +91,12 @@ export default function TodayPage() {
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [load])
+
+  useEffect(() => {
+    if (celebration === null) return
+    const timer = window.setTimeout(() => setCelebration(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [celebration])
 
   const withBusy = async (key: string, fn: () => Promise<void>) => {
     if (busy.has(key)) return
@@ -100,7 +114,7 @@ export default function TodayPage() {
 
   const patchHabit = (id: number, patch: Partial<TodayHabit>, pointsDelta = 0) =>
     setData((d) =>
-      d
+      d?.date === date
         ? {
             ...d,
             total_points: d.total_points + pointsDelta,
@@ -124,21 +138,45 @@ export default function TodayPage() {
 
   const toggleHabit = (habit: TodayHabit) =>
     withBusy(`h${habit.id}`, async () => {
+      if (date !== todayISO()) {
+        await load()
+        return
+      }
       const markDone = !habit.done_today
+      const pending = pendingHabitChanges.current
+      pending.set(date, (pending.get(date) ?? 0) + 1)
       patchHabit(habit.id, { done_today: markDone }, markDone ? habit.points : -habit.points)
       if (markDone) flashDone(habit.id)
+      let saved = false
+      let alreadyDone = false
       try {
         if (markDone) await api.completeHabit(habit.id, date)
         else await api.uncompleteHabit(habit.id, date)
+        saved = true
       } catch (err) {
-        // 409 = already completed on the server: our state is simply stale.
-        if (!(err instanceof ApiError && err.status === 409)) {
+        alreadyDone = markDone && err instanceof ApiError && err.status === 409
+        if (!alreadyDone) {
           patchHabit(habit.id, { done_today: habit.done_today }, markDone ? -habit.points : habit.points)
           if (!(err instanceof NetworkError)) toast({ message: errorMessage(err), kind: 'error' })
-          return
+        }
+      } finally {
+        const remaining = (pending.get(date) ?? 1) - 1
+        if (remaining === 0) pending.delete(date)
+        else pending.set(date, remaining)
+      }
+
+      const confirmed = confirmedToday.current
+      if ((saved || alreadyDone) && confirmed?.date === date && date === todayISO()) {
+        const wasIncomplete = confirmed.habits.some((h) => !h.done_today)
+        const habits = confirmed.habits.map((h) => (h.id === habit.id ? { ...h, done_today: markDone } : h))
+        confirmedToday.current = { ...confirmed, habits }
+        if (saved && markDone && wasIncomplete && habits.every((h) => h.done_today)) {
+          setCelebration(++nextCelebration.current)
+        } else if (saved && !markDone) {
+          setCelebration(null)
         }
       }
-      await load({ silent: true })
+      if (!pending.has(date)) await load({ silent: true })
     })
 
   const markYesterday = (habit: TodayHabit) =>
@@ -193,11 +231,11 @@ export default function TodayPage() {
       }
     })
 
-  const addTask = taskForm.handleSubmit(async ({ name }) => {
+  const addTask = async ({ name }: { name: string }) => {
     await api.createTask({ name: name.trim(), due_date: date, difficulty: 'medium' })
     taskForm.reset()
     await load({ silent: true })
-  })
+  }
 
   const { weekday, rest } = formatLongDate(parseLocalISODate(date), l)
 
@@ -223,7 +261,9 @@ export default function TodayPage() {
 
   return (
     <div className="page today">
-      {celebrate && <PerfectDayBanner />}
+      <div role="status" aria-atomic="true">
+        {celebration !== null && <HabitCelebration key={celebration} />}
+      </div>
 
       <header className="today__head">
         <h1 className="today__weekday">{weekday}</h1>
@@ -349,7 +389,7 @@ export default function TodayPage() {
           {pendingTasks.length > 0 && <span className="block__meta">{t('today.toDo', { count: pendingTasks.length })}</span>}
         </div>
 
-        <form noValidate onSubmit={(e) => void addTask(e)} onPointerDownCapture={taskForm.holdBlur}>
+        <form noValidate onSubmit={(e) => void taskForm.handleSubmit(addTask)(e)} onPointerDownCapture={taskForm.holdBlur}>
           <Field id={taskForm.id('name')} label={t('today.addLabel')} required error={taskForm.errors.name}>
             {(aria) => (
               <div className="quick-add">
@@ -418,13 +458,29 @@ function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle
   )
 }
 
-/** Shown for a moment when the last item of the day is checked off. */
-function PerfectDayBanner() {
-  const { rich } = useLocale()
+const confetti = Array.from({ length: 28 }, (_, index) => {
+  const angle = (index / 28) * 2 * Math.PI
+  const distance = 72 + (index % 5) * 24
+  return {
+    '--x': Math.round(Math.cos(angle) * distance),
+    '--y': Math.round(Math.sin(angle) * distance),
+    '--spin': `${(index % 2 ? -1 : 1) * (180 + index * 21)}deg`,
+    '--delay': `${(index % 4) * 35}ms`,
+    '--color': ['var(--pen)', 'var(--heat-3)', 'var(--highlight)', 'var(--ink)'][index % 4],
+  } as CSSProperties
+})
+
+function HabitCelebration() {
+  const { t } = useLocale()
   return (
-    <div className="perfect-banner" aria-hidden>
-      <TallyMark size={22} />
-      <span>{rich('today.perfectBanner')}</span>
+    <div className="habit-celebration">
+      <span className="habit-celebration__confetti" aria-hidden="true">
+        {confetti.map((style, index) => <i key={index} style={style} />)}
+      </span>
+      <span className="habit-celebration__banner">
+        <TallyMark size={22} aria-hidden="true" />
+        {t('today.allHabitsComplete')}
+      </span>
     </div>
   )
 }

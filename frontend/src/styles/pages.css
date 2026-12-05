@@ -138,42 +138,92 @@
   color: var(--ink-3);
 }
 
-.perfect-banner {
+.habit-celebration {
   position: fixed;
-  top: var(--s-4);
+  top: max(var(--s-4), env(safe-area-inset-top));
   left: 50%;
   z-index: 60;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.habit-celebration__banner {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: max-content;
-  max-width: calc(100% - 32px);
   padding: 12px 18px;
   border-radius: var(--r-md);
   background: var(--highlight);
   color: var(--on-highlight);
   box-shadow: var(--lift);
-  transform: translateX(-50%);
-  animation: banner 2600ms var(--ease-out) forwards;
-}
-
-.perfect-banner strong {
   font-weight: 700;
+  animation: habit-celebration-banner 3000ms var(--ease-out) both;
 }
 
-@keyframes banner {
-  0% {
+.habit-celebration__banner svg {
+  flex: none;
+}
+
+.habit-celebration__confetti i {
+  --travel-x: clamp(-43vw, calc(var(--x) * 1.24px), 43vw);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--color);
+  opacity: 0;
+  animation: habit-celebration-piece 1250ms var(--delay) both;
+}
+
+.habit-celebration__confetti i:nth-child(3n) {
+  height: 7px;
+  border-radius: 50%;
+}
+
+@keyframes habit-celebration-banner {
+  from {
     opacity: 0;
-    transform: translate(-50%, -12px);
+    transform: translateY(-12px) scale(0.94);
   }
-  10%,
-  85% {
+  12%,
+  88% {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
   }
-  100% {
+  to {
     opacity: 0;
-    transform: translate(-50%, 0);
+    transform: none;
+  }
+}
+
+@keyframes habit-celebration-piece {
+  from {
+    opacity: 1;
+    transform: scale(0.5);
+    animation-timing-function: var(--ease-out);
+  }
+  42% {
+    opacity: 1;
+    transform: translate(calc(var(--travel-x) * 0.8), calc(var(--y) * 1px)) rotate(var(--spin));
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--travel-x), calc(var(--y) * 1px + 100px)) rotate(calc(var(--spin) * 1.5));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .habit-celebration__confetti {
+    display: none;
+  }
+
+  .habit-celebration__banner {
+    animation: none;
   }
 }
 

@@ -81,7 +81,7 @@ export const es: Catalog = {
   'today.addLabel': 'Nueva tarea',
   'today.addButton': 'Añadir tarea',
   'today.noTasks': 'No hay tareas para hoy. Si surge algo, añádelo arriba.',
-  'today.perfectBanner': '<b>Día perfecto.</b> Todo hecho, puntos extra sumados.',
+  'today.allHabitsComplete': '¡Has completado todos los hábitos de hoy!',
 
   'task.markNotDone': 'Marcar “{name}” como no hecha',
   'task.complete': 'Completar “{name}”',

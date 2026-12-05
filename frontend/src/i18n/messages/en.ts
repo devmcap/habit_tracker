@@ -81,7 +81,7 @@ export const en = {
   'today.addLabel': 'New task',
   'today.addButton': 'Add task',
   'today.noTasks': 'No tasks for today. Add one above if something comes up.',
-  'today.perfectBanner': '<b>Perfect day.</b> Everything done, bonus points added.',
+  'today.allHabitsComplete': 'All of today’s habits complete!',
 
   'task.markNotDone': 'Mark “{name}” as not done',
   'task.complete': 'Complete “{name}”',
