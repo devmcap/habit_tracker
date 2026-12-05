@@ -78,11 +78,10 @@ export function LoginPage() {
       {socialError && !form.formError && <ErrorNotice message={socialError} />}
       <SocialButtons providers={providers} next={target} />
       <form className="form" onSubmit={(e) => void submit(e)} onPointerDownCapture={form.holdBlur} noValidate>
-        <RequiredLegend />
-        <Field id={form.id('email')} label={t('common.email')} required error={form.errors.email}>
+        <Field id={form.id('email')} label={t('common.email')} error={form.errors.email}>
           <input type="email" autoComplete="email" {...form.input('email')} required autoFocus />
         </Field>
-        <Field id={form.id('password')} label={t('common.password')} required error={form.errors.password}>
+        <Field id={form.id('password')} label={t('common.password')} error={form.errors.password}>
           <input type="password" autoComplete="current-password" {...form.input('password')} required />
         </Field>
         {form.formError && <ErrorNotice message={form.formError} />}
