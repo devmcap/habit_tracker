@@ -169,6 +169,7 @@ export interface MonthlyHabitActivity {
   name: string
   count: number
   points: number
+  daily_points: { date: ISODate; points: number }[]
 }
 
 export interface MonthlyActivity {

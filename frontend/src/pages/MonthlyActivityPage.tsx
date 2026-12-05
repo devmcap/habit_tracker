@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, NetworkError, type MonthlyActivity } from '../api'
 import { ChevronLeftIcon } from '../components/icons'
+import MonthlyActivityChart from '../components/MonthlyActivityChart'
 import { EmptyState, ErrorNotice, SkeletonList, Unavailable } from '../components/ui'
 import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { useReloadSignal } from '../reload'
@@ -48,7 +49,6 @@ export default function MonthlyActivityPage() {
     collator.compare(a.name, b.name) ||
     a.id - b.id,
   )
-  const maxPoints = habits.reduce((max, habit) => Math.max(max, habit.points), 0)
 
   return (
     <div className="page monthly-activity">
@@ -90,20 +90,7 @@ export default function MonthlyActivityPage() {
           <EmptyState title={t('activity.empty')} />
         </div>
       ) : (
-        <ol className="monthly-activity__chart" role="list" aria-label={t('activity.title')}>
-          {habits.map((habit) => (
-            <li key={habit.id} className="monthly-activity__row">
-              <strong className="monthly-activity__name">{habit.name}</strong>
-              <div className="monthly-activity__values">
-                <strong>{t('difficulty.points', { count: habit.points })}</strong>
-                <span>{t('activity.completed', { count: habit.count })}</span>
-              </div>
-              <div className="monthly-activity__track" aria-hidden="true">
-                <div className="monthly-activity__bar" style={{ width: `${(habit.points / maxPoints) * 100}%` }} />
-              </div>
-            </li>
-          ))}
-        </ol>
+        <MonthlyActivityChart key={data?.month} habits={habits} />
       )}
     </div>
   )

@@ -686,7 +686,57 @@
   }
 }
 
-.monthly-activity__chart {
+.monthly-activity__results {
+  display: grid;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.monthly-activity__figure {
+  margin: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+
+.monthly-activity__figure figcaption {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.monthly-activity__plot {
+  display: block;
+  width: 100%;
+  max-height: 340px;
+}
+
+.monthly-activity__plot text {
+  fill: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.monthly-activity__plot line {
+  stroke: var(--rule);
+}
+
+.monthly-activity__plot polyline,
+.monthly-activity__swatch line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.monthly-activity__plot circle {
+  stroke-dasharray: none;
+}
+
+.monthly-activity__day-axis {
+  text-align: center;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.monthly-activity__ranking {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -694,10 +744,17 @@
 }
 
 .monthly-activity__row {
-  display: grid;
-  gap: var(--s-2);
   padding: var(--s-3) 0;
   border-bottom: 1px solid var(--rule);
+}
+
+.monthly-activity__row summary {
+  cursor: pointer;
+}
+
+.monthly-activity__swatch {
+  margin-inline: var(--s-2);
+  vertical-align: middle;
 }
 
 .monthly-activity__name {
@@ -711,18 +768,25 @@
   color: var(--ink-2);
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
+  margin-block-start: var(--s-1);
 }
 
-.monthly-activity__track {
-  height: var(--s-2);
-  border-radius: var(--r-xs);
-  background: var(--sunk);
+.monthly-activity__daily {
+  width: 100%;
+  margin-block-start: var(--s-3);
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
-.monthly-activity__bar {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--pen);
+.monthly-activity__daily :is(th, td) {
+  padding: var(--s-1) var(--s-2);
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+}
+
+.monthly-activity__daily tbody th {
+  font-weight: 400;
 }
 
 /* Heatmap */

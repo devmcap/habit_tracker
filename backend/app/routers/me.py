@@ -2,7 +2,7 @@
 
 import datetime as dt
 from calendar import monthrange
-from collections import Counter
+from collections import Counter, defaultdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
@@ -257,30 +257,43 @@ def get_monthly_activity(
             start = dt.date.fromisoformat(f"{month}-01")
         except ValueError:
             raise HTTPException(status_code=422, detail="Invalid month") from None
-    end = start.replace(day=monthrange(start.year, start.month)[1])
+    end = min(start.replace(day=monthrange(start.year, start.month)[1]), today)
 
     # Completions already store the local calendar day selected by the user.
     # Join through the owner and count archived habits alongside active ones.
     habit = models.Habit
     day = models.Completion.completed_on
     completions = models.Completion.__table__.join(habit, models.Completion.habit_id == habit.id)
-    first, last = db.execute(
-        select(func.min(day), func.max(day)).select_from(completions).where(habit.user_id == user.id)
-    ).one()
+    first = db.scalar(
+        select(func.min(day)).select_from(completions).where(habit.user_id == user.id, day <= today)
+    )
     rows = db.execute(
-        select(habit.id, habit.name, habit.difficulty, func.count())
+        select(habit.id, habit.name, habit.difficulty, day)
         .select_from(completions)
         .where(habit.user_id == user.id, day.between(start, end))
-        .group_by(habit.id, habit.name, habit.difficulty)
     )
+    counts: dict[tuple[int, str, str], Counter[dt.date]] = defaultdict(Counter)
+    for habit_id, name, difficulty, completed_on in rows:
+        counts[habit_id, name, difficulty][completed_on] += 1
+
+    habits = []
+    for (habit_id, name, difficulty), per_day in counts.items():
+        points_per_completion = points_for(difficulty)
+        count = 0
+        daily_points = []
+        for offset in range((end - start).days + 1):
+            date = start + dt.timedelta(days=offset)
+            count += per_day[date]
+            daily_points.append(schemas.MonthlyPointsDay(date=date, points=count * points_per_completion))
+        habits.append(schemas.MonthlyHabitActivity(
+            id=habit_id, name=name, count=count, points=count * points_per_completion, daily_points=daily_points,
+        ))
+
     return schemas.MonthlyActivity(
         month=start.isoformat()[:7],
         first_month=min(local_date(user.created_at, user_tz(user)), first or today, today).isoformat()[:7],
-        last_month=max(last or today, today).isoformat()[:7],
-        habits=[
-            schemas.MonthlyHabitActivity(id=habit_id, name=name, count=count, points=points_for(difficulty) * count)
-            for habit_id, name, difficulty, count in rows
-        ],
+        last_month=today.isoformat()[:7],
+        habits=habits,
     )
 
 

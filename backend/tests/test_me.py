@@ -266,10 +266,46 @@ def test_monthly_activity_counts_local_dates_and_habit_points(client, make_clien
     result = response.json()
     assert result["month"] == "2024-02"
     assert result["first_month"] == "2024-01"
-    assert sorted(result["habits"], key=lambda h: h["id"]) == [
+    habits = sorted(result["habits"], key=lambda h: h["id"])
+    assert [{key: value for key, value in habit.items() if key != "daily_points"} for habit in habits] == [
         {"id": read_id, "name": "Read", "count": 2, "points": 10},
         {"id": run_id, "name": "Run", "count": 1, "points": 20},
     ]
+    dates = [f"2024-02-{day:02d}" for day in range(1, 30)]
+    for habit, points in zip(habits, [[5] * 28 + [10], [0] * 28 + [20]], strict=True):
+        assert habit["daily_points"] == [
+            {"date": date, "points": total} for date, total in zip(dates, points, strict=True)
+        ]
+
+
+def test_monthly_activity_stops_at_local_today(client, monkeypatch):
+    monkeypatch.setattr("app.routers.me.user_today", lambda user: dt.date(2024, 2, 2))
+    user_id = client.get("/me").json()["id"]
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        habit = models.Habit(user_id=user_id, name="Read", weekdays=list(range(7)), difficulty="easy")
+        db.add(habit)
+        db.flush()
+        db.add_all([
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 2, 2)),
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 2, 3)),
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 3, 1)),
+        ])
+        db.commit()
+        habit_id = habit.id
+
+    path = "/me/activity/monthly"
+    response = client.get(path)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["month"] == result["last_month"] == "2024-02"
+    assert result["habits"] == [{
+        "id": habit_id, "name": "Read", "count": 1, "points": 5,
+        "daily_points": [
+            {"date": "2024-02-01", "points": 0},
+            {"date": "2024-02-02", "points": 5},
+        ],
+    }]
+    assert client.get(path, params={"month": "2024-03"}).json()["habits"] == []
 
 
 def test_monthly_activity_default_empty_validation_and_auth(client, anon_client):

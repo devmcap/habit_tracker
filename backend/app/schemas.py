@@ -330,11 +330,17 @@ class ActivityDay(BaseModel):
     count: int
 
 
+class MonthlyPointsDay(BaseModel):
+    date: dt.date
+    points: int
+
+
 class MonthlyHabitActivity(BaseModel):
     id: int
     name: str
     count: int
     points: int
+    daily_points: list[MonthlyPointsDay]
 
 
 class MonthlyActivity(BaseModel):
