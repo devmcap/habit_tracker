@@ -12,6 +12,7 @@ import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
 import TodayPage from './pages/TodayPage'
+import WelcomePage from './pages/WelcomePage'
 import { ReloadSignal } from './reload'
 
 const TABS = [
@@ -96,6 +97,15 @@ function AppContent() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          {/* Welcome flow: full screen, no navigation. */}
+          <Route
+            path="/welcome"
+            element={
+              <RequireAuth fallback={fallback}>
+                <WelcomePage />
+              </RequireAuth>
+            }
+          />
           {/* Everything else needs a session; unknown URLs are sent to /login first,
               then back to the page that was asked for (e.g. /habits) after logging in. */}
           <Route
@@ -123,6 +133,8 @@ function Shell() {
   const user = useMe()
   // Settings lives under the profile, so keep the "Me" tab highlighted there too.
   const inSettings = useLocation().pathname.startsWith('/settings')
+  // New accounts (and anyone who never finished it) answer the welcome form first.
+  if (!user.onboarded) return <Navigate to="/welcome" replace />
   return (
     <>
       <nav className="tabbar" aria-label="Main">

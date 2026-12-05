@@ -57,12 +57,13 @@ app/config.py      env settings (cookie, upload dir, session TTL)
 app/db.py          engine, session, get_db dependency
 app/models.py      User, UserSession, Habit, Completion, Task
 app/schemas.py     request/response models (API contract)
+app/countries.py   ISO 3166-1 alpha-2 codes (country validation)
 app/security.py    scrypt password hashing, session token helpers
 app/auth.py        cookie sessions, get_current_user dependency
 app/avatars.py     avatar type sniffing + file storage
 app/convert.py     ORM -> response glue, user timezone helpers, total points
 app/services/      pure rules: streaks.py, points.py (perfect-day bonus)
-app/routers/       auth.py, me.py (profile, avatar, sessions, stats, export, delete),
+app/routers/       auth.py, me.py (profile, onboarding, avatar, sessions, stats, export, delete),
                    habits.py (incl. completions), tasks.py, today.py, uploads.py
 scripts/           seed_demo.py
 tests/             unit tests for rules + API tests (auth, isolation, account)
@@ -88,6 +89,25 @@ Files are stored as `UPLOAD_DIR/avatars/<random>.<ext>` and served at
 `GET /uploads/avatars/<name>`. `avatar_url` in responses is **relative to the API root**
 (`/uploads/avatars/x.webp`); clients prefix their API base, so through the Vite proxy the
 browser loads `/api/uploads/avatars/x.webp`.
+
+## Welcome form (onboarding)
+
+New users (and any user with `onboarded_at` NULL) are sent by the frontend to `/welcome`.
+`POST /me/onboarding` takes `{display_name, country, language, timezone, goals,
+starter_habits?: [{name, weekdays, difficulty}]}`, creates the starter habits (max 8),
+sets `onboarded_at` and returns the user. It answers 409 if the user is already
+onboarded; afterwards `PATCH /me` edits `country`, `language` and `goals`.
+
+- `country`: ISO 3166-1 alpha-2, normalized to uppercase, checked against the list in
+  `app/countries.py` (plain data, no compiled dependency). Empty/null clears it.
+- `language`: `"es"` or `"en"` (a region like `es-ES` is reduced to `es`). Null means
+  "follow the browser".
+- `goals`: subset of `health, fitness, productivity, learning, mindfulness, finances,
+  relationships, other`, stored unique and in that order.
+- User JSON adds `country`, `language`, `goals` and `onboarded` (bool).
+
+**These columns are new: recreate the dev database** (delete `habit_tracker.db` and run
+`scripts/seed_demo.py`; the demo user is already onboarded with country `ES`, language `es`).
 
 ## Notes on "today"
 

@@ -9,6 +9,7 @@ import { Field, FieldError, RequiredLegend } from '../forms/Field'
 import { fieldErrors } from '../forms/messages'
 import { checkEmail, checkNewPassword, checkUsername, isBlank } from '../forms/rules'
 import { useForm } from '../forms/useForm'
+import { RegionSettings } from '../onboarding/RegionSettings'
 
 export default function SettingsPage() {
   const { logout } = useAuth()
@@ -27,6 +28,7 @@ export default function SettingsPage() {
 
       <ProfileSection />
       <PreferencesSection />
+      <RegionSettings />
       <EmailSection />
       <PasswordSection />
       <SessionsSection />

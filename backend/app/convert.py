@@ -132,6 +132,10 @@ def user_out(user: models.User) -> schemas.UserOut:
         reminder_enabled=user.reminder_enabled,
         reminder_time=user.reminder_time,
         week_starts_on=user.week_starts_on,
+        country=user.country,
+        language=user.language,
+        goals=list(user.goals or []),
+        onboarded=user.onboarded_at is not None,
         created_at=as_utc(user.created_at),
     )
 
