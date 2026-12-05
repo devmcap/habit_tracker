@@ -508,6 +508,14 @@
   margin-top: var(--s-1);
 }
 
+.avatar-editor__photo {
+  display: block;
+  width: min(100%, 24rem, 65dvh);
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--r-md);
+}
+
 .avatar-preview {
   display: flex;
   flex-direction: column;

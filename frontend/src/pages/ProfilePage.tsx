@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
-import { api, NetworkError, type ActivityDay, type Stats } from '../api'
+import { api, apiUrl, NetworkError, type ActivityDay, type Stats } from '../api'
 import { useAuth, useMe } from '../auth'
 import { Avatar } from '../components/Avatar'
 import { CameraIcon, SettingsIcon } from '../components/icons'
@@ -118,10 +118,12 @@ function AvatarEditor() {
   const { setUser } = useAuth()
   const toast = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
+  const [photoPanel, setPhotoPanel] = useState<'actions' | 'view' | null>(null)
   const [pending, setPending] = useState<(ProcessedImage & { url: string }) | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const { t, errorMessage } = useLocale()
+  const focusPhoto = useCallback((image: HTMLImageElement | null) => image?.focus(), [])
 
   // Free the preview object URL when it is replaced or the editor unmounts.
   useEffect(() => () => {
@@ -170,8 +172,12 @@ function AvatarEditor() {
       <button
         type="button"
         className="avatar-editor__pick"
-        onClick={() => inputRef.current?.click()}
-        aria-label={t(user.avatar_url ? 'profile.changePhoto' : 'profile.addPhoto')}
+        onClick={() => {
+          if (user.avatar_url) setPhotoPanel('actions')
+          else inputRef.current?.click()
+        }}
+        aria-label={t(user.avatar_url ? 'profile.photoActions' : 'profile.addPhoto')}
+        aria-haspopup={user.avatar_url ? 'dialog' : undefined}
       >
         <Avatar user={user} size={88} />
         <span className="avatar-editor__badge" aria-hidden>
@@ -184,6 +190,38 @@ function AvatarEditor() {
         </button>
       )}
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e)} />
+
+      <Sheet
+        title={t(photoPanel === 'view' ? 'profile.photo' : 'profile.photoActions')}
+        open={photoPanel !== null && Boolean(user.avatar_url)}
+        onClose={() => setPhotoPanel(null)}
+      >
+        {photoPanel === 'view' && user.avatar_url ? (
+          <img
+            className="avatar-editor__photo"
+            src={apiUrl(user.avatar_url)}
+            alt={t('profile.photo')}
+            tabIndex={-1}
+            ref={focusPhoto}
+          />
+        ) : (
+          <div className="button-row">
+            <button type="button" className="btn btn--secondary" onClick={() => setPhotoPanel('view')}>
+              {t('profile.viewPhoto')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setPhotoPanel(null)
+                inputRef.current?.click()
+              }}
+            >
+              {t('profile.changePhoto')}
+            </button>
+          </div>
+        )}
+      </Sheet>
 
       <Sheet title={t('profile.newPhoto')} open={pending !== null} onClose={() => setPending(null)}>
         {pending && (
