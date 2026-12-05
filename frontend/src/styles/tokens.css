@@ -1,8 +1,6 @@
 /* ==========================================================================
    Tokens
-   Blue-black ink on cool paper. The pen colour is the only accent; red is
-   reserved for overdue and destructive things, yellow highlighter for a
-   perfect day.
+   Herbario uses forest ink, pale green paper and olive leaf tones.
    ========================================================================== */
 
 /* Instrument Sans, self-hosted variable font (wght 400–700, wdth 75–100).
@@ -34,6 +32,9 @@
   /* Use standard-width Instrument Sans for text and a narrower cut for
      standalone figures. Figures that change or line up use tabular-nums. */
   --font: 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --shape-leaf: 65% 35% 64% 36% / 49% 58% 42% 51%;
+  --shape-arch: 55% 45% 21% 20% / 30% 34% 15% 16%;
   --narrow: 80%;
   --track-display: -0.015em; /* 36px and up */
   --track-heading: -0.005em;
@@ -75,78 +76,78 @@
   --t-draw: 380ms;
 
   /* Light: paper and ink */
-  --paper: #f3f4f0;
-  --sheet: #fbfbf9;
-  --sunk: #e8eae4;
-  --ink: #1a1d24;
-  --ink-2: #525866;
-  --ink-3: #646a75;
-  --rule: #d9dcd4;
-  --rule-strong: #7d838d; /* control borders, ≥3:1 on paper */
-  --guide: #c4c8bf; /* unmarked tally strokes */
+  --paper: #eaf0d9;
+  --sheet: #f6f7e9;
+  --sunk: #e0e8ce;
+  --ink: #213b28;
+  --ink-2: #40563b;
+  --ink-3: #50664a;
+  --rule: #bdcba8;
+  --rule-strong: #687f5c; /* control borders, ≥3:1 on paper */
+  --guide: #a2b18e; /* unmarked tally strokes */
 
-  --pen: #2a3fa0;
-  --pen-hover: #22348a;
-  --pen-tint: #e1e6f6;
+  --pen: #386849;
+  --pen-hover: #295237;
+  --pen-tint: #d5e2bd;
   --on-pen: #ffffff;
 
   --red: #a8261e;
   --red-tint: #f8e5e2;
   --on-red: #ffffff;
 
-  --highlight: #f6e07a;
-  --on-highlight: #1a1d24;
+  --highlight: #e6d49a;
+  --on-highlight: #213b28;
 
-  --heat-0: #e3e5df;
-  --heat-1: #c5cdeb;
-  --heat-2: #8e9ddb;
-  --heat-3: #5466c0;
-  --heat-4: #2a3fa0;
+  --heat-0: #dde6c9;
+  --heat-1: #c5d6ab;
+  --heat-2: #9fbc83;
+  --heat-3: #6e9862;
+  --heat-4: #386849;
 
-  --toast-bg: #1a1d24;
-  --toast-fg: #f3f4f0;
-  --toast-accent: #b4c1ff;
+  --toast-bg: #213b28;
+  --toast-fg: #f6f7e9;
+  --toast-accent: #c5d6ab;
   --toast-danger: #ff9c94;
 
   --scrim: rgb(14 16 22 / 0.45);
-  --lift: 0 1px 0 rgb(26 29 36 / 0.04), 0 12px 32px -12px rgb(26 29 36 / 0.28);
+  --lift: 0 1px 0 rgb(33 59 40 / 0.04), 0 12px 32px -12px rgb(33 59 40 / 0.28);
 
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --paper: #15181e;
-    --sheet: #1c2028;
-    --sunk: #252a35;
-    --ink: #e9eae4;
-    --ink-2: #b3b8c1;
-    --ink-3: #9298a3;
-    --rule: #2c313b;
-    --rule-strong: #757c89;
-    --guide: #3b414d;
+    --paper: #1d291f;
+    --sheet: #253429;
+    --sunk: #304434;
+    --ink: #ebf0d9;
+    --ink-2: #cad7bb;
+    --ink-3: #afc1a6;
+    --rule: #465d46;
+    --rule-strong: #849f80;
+    --guide: #60785d;
 
-    --pen: #9fb0ff;
-    --pen-hover: #b8c5ff;
-    --pen-tint: #252d4d;
-    --on-pen: #10142a;
+    --pen: #aed6a0;
+    --pen-hover: #c8eabd;
+    --pen-tint: #324b36;
+    --on-pen: #17271a;
 
     --red: #ff8a80;
     --red-tint: #3a2022;
     --on-red: #2a0e0c;
 
-    --highlight: #6b5a12;
-    --on-highlight: #f6f3e4;
+    --highlight: #78652f;
+    --on-highlight: #fcf3d9;
 
-    --heat-0: #242934;
-    --heat-1: #2f3b6d;
-    --heat-2: #4557a6;
-    --heat-3: #7084e0;
-    --heat-4: #aebcff;
+    --heat-0: #2b3c2c;
+    --heat-1: #406041;
+    --heat-2: #4b7047;
+    --heat-3: #87ad77;
+    --heat-4: #aed6a0;
 
-    --toast-bg: #e9eae4;
-    --toast-fg: #15181e;
-    --toast-accent: #2a3fa0;
+    --toast-bg: #ebf0d9;
+    --toast-fg: #1d291f;
+    --toast-accent: #386849;
     --toast-danger: #a8261e;
 
     --scrim: rgb(0 0 0 / 0.6);

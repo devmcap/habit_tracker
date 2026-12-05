@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
-import { api, ApiError, NetworkError, type Task, type Today, type TodayHabit } from '../api'
+import { api, ApiError, NetworkError, type ActivityDay, type Task, type Today, type TodayHabit } from '../api'
 import { PlusIcon, TallyMark, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
-import { CheckBox, EmptyState, ErrorNotice, SkeletonList, Tally, Unavailable } from '../components/ui'
+import { CheckBox, EmptyState, ErrorNotice, SkeletonList, Unavailable } from '../components/ui'
 import {
   addDays,
   apiWeekday,
   dueLabel,
-  formatLongDate,
   parseLocalISODate,
   streakText,
   todayISO,
@@ -29,6 +28,7 @@ export default function TodayPage() {
 
   const [date, setDate] = useState(todayISO)
   const [data, setData] = useState<Today | null>(null)
+  const [activity, setActivity] = useState<ActivityDay[]>([])
   const [loading, setLoading] = useState(true)
   // Kept as the raw error so it is translated at render time (and re-translated on a language switch).
   const [error, setError] = useState<unknown>(null)
@@ -56,6 +56,7 @@ export default function TodayPage() {
       confirmedToday.current = null
       setDate(current)
       setData(null)
+      setActivity([])
       setCompletedHere([])
       setJustDone(new Set())
       setCelebration(null)
@@ -70,6 +71,17 @@ export default function TodayPage() {
       confirmedToday.current = today
       setData(today)
       setError(null)
+      // The checklist can render while recent activity loads.
+      void api.stats().then(
+        ({ activity }) => {
+          if (request === latestLoad.current && current === todayISO()) {
+            setActivity(activity.filter((day) => day.date <= current).slice(-7))
+          }
+        },
+        () => {
+          if (request === latestLoad.current) setActivity([])
+        },
+      )
     } catch (err) {
       if (request === latestLoad.current && current === todayISO()) {
         setError(err instanceof NetworkError ? null : err)
@@ -237,7 +249,7 @@ export default function TodayPage() {
     await load({ silent: true })
   }
 
-  const { weekday, rest } = formatLongDate(parseLocalISODate(date), l)
+  const dateLabel = l.date(parseLocalISODate(date), { dateStyle: 'full' })
 
   const yesterdayWeekday = apiWeekday(addDays(parseLocalISODate(date), -1))
   const yesterdayISO = toLocalISODate(addDays(parseLocalISODate(date), -1))
@@ -265,59 +277,53 @@ export default function TodayPage() {
         {celebration !== null && <HabitCelebration key={celebration} />}
       </div>
 
-      <header className="today__head">
-        <h1 className="today__weekday">{weekday}</h1>
-        <p className="today__date">{rest}</p>
-      </header>
+      <div className="today__hero">
+        <header className="today__head">
+          <h1>{t('nav.today')}</h1>
+          <time className="today__date" dateTime={date}>{l.capitalize(dateLabel)}</time>
+        </header>
 
-      <section className={`daycount${perfect ? ' is-perfect' : ''}`} aria-label={t('today.progress')}>
-        <div className="daycount__tally">
-          {data && totalItems > 0 ? (
-            <Tally done={doneItems} total={totalItems} height={44} />
-          ) : (
-            <span className="daycount__none">{data ? t('today.nothingScheduled') : ' '}</span>
+        <section className="daycount" aria-label={t('today.progress')} aria-busy={loading}>
+          {data && (
+            <>
+              {habits.length > 0 && (
+                <p className="daycount__habits">
+                  <span className="daycount__count">
+                    {t('today.habitsCount', { done: habitsDone, total: habits.length })}
+                  </span>{' '}
+                  {t('today.habits')}
+                </p>
+              )}
+              {(habits.length === 0 || totalItems > habits.length) && (
+                <p className="daycount__main">
+                  {totalItems === 0 ? t('today.freeDay') : rich('today.doneOfTotal', { done: doneItems, total: totalItems })}
+                </p>
+              )}
+              {totalItems > 0 && (
+                <p className="daycount__sub">
+                  {perfect ? (
+                    <mark className="highlight">{t('today.perfectBonus')}</mark>
+                  ) : left > 0 ? (
+                    t('today.moreForPerfect', { count: left })
+                  ) : (
+                    t('today.perfect')
+                  )}
+                </p>
+              )}
+              <p className="daycount__points">
+                <strong>{l.number(data.total_points)}</strong>{' '}
+                {t('common.pointsWord', { count: data.total_points })}
+              </p>
+            </>
           )}
-        </div>
-        <div className="daycount__text">
-          <p className="daycount__main">
-            {data ? (
-              totalItems === 0 ? (
-                t('today.freeDay')
-              ) : (
-                rich('today.doneOfTotal', { done: doneItems, total: totalItems })
-              )
-            ) : (
-              ' '
-            )}
-          </p>
-          <p className="daycount__sub">
-            {!data ? (
-              ' '
-            ) : perfect ? (
-              <mark className="highlight">{t('today.perfectBonus')}</mark>
-            ) : left > 0 ? (
-              t('today.moreForPerfect', { count: left })
-            ) : (
-              t('today.perfect')
-            )}
-          </p>
-        </div>
-        <p className="daycount__points">
-          <span className="daycount__points-value" key={data?.total_points}>
-            {data ? l.number(data.total_points) : '–'}
-          </span>
-          <span className="daycount__points-label">{t('common.pointsWord', { count: data?.total_points ?? 0 })}</span>
-        </p>
-      </section>
+        </section>
+      </div>
 
       {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
 
       <section className="block" aria-labelledby="today-habits">
         <div className="block__head">
           <h2 id="today-habits">{t('today.habits')}</h2>
-          {habits.length > 0 && (
-            <span className="block__meta">{t('today.habitsCount', { done: habitsDone, total: habits.length })}</span>
-          )}
         </div>
 
         {loading && !data ? (
@@ -335,7 +341,7 @@ export default function TodayPage() {
             }
           />
         ) : (
-          <ul className="rows">
+          <ul className="rows today__habits" role="list">
             {habits.map((h) => {
               const createdOn = h.created_at.slice(0, 10)
               const canMarkYesterday =
@@ -352,7 +358,7 @@ export default function TodayPage() {
                     onClick={() => void toggleHabit(h)}
                     disabled={busy.has(`h${h.id}`)}
                   >
-                    <CheckBox shape="round" />
+                    <span className="habit-sprig" aria-hidden="true" />
                     <span className="row__text">
                       <span className="row__name">{h.name}</span>
                       <span className="row__meta">
@@ -362,6 +368,7 @@ export default function TodayPage() {
                       </span>
                     </span>
                     <span className="row__points">+{h.points}</span>
+                    <CheckBox shape="round" />
                     <span className="float-points" aria-hidden>
                       +{h.points}
                     </span>
@@ -382,6 +389,8 @@ export default function TodayPage() {
           </ul>
         )}
       </section>
+
+      {activity.length > 0 && <RecentActivity days={activity} date={date} />}
 
       <section className="block" aria-labelledby="today-tasks">
         <div className="block__head">
@@ -426,6 +435,33 @@ export default function TodayPage() {
         )}
       </section>
     </div>
+  )
+}
+
+function RecentActivity({ days, date }: { days: ActivityDay[]; date: string }) {
+  const l = useLocale()
+  const max = Math.max(1, ...days.map((day) => day.count))
+  return (
+    <section className="block" aria-labelledby="today-activity">
+      <div className="block__head">
+        <h2 id="today-activity">{l.t('profile.activity')}</h2>
+      </div>
+      <ul className="today-activity" role="list">
+        {days.map((day) => {
+          const value = parseLocalISODate(day.date)
+          const label = l.t('heatmap.cell', { count: day.count, date: l.date(value, { dateStyle: 'long' }) })
+          const level = Math.ceil((day.count / max) * 4)
+          return (
+            <li key={day.date} className={`today-activity__day lvl-${level}`} title={label}>
+              <time dateTime={day.date} aria-current={day.date === date ? 'date' : undefined}>
+                <span aria-hidden="true">{l.date(value, { day: 'numeric' })}</span>
+                <span className="visually-hidden">{label}</span>
+              </time>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
