@@ -9,6 +9,7 @@ import { SkeletonList, Unavailable } from './components/ui'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
 import HabitsPage from './pages/HabitsPage'
 import ProfilePage from './pages/ProfilePage'
+import MonthlyActivityPage from './pages/MonthlyActivityPage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
 import TodayPage from './pages/TodayPage'
@@ -123,6 +124,7 @@ function AppContent() {
             <Route path="habits" element={<HabitsPage />} />
             <Route path="tasks" element={<TasksPage />} />
             <Route path="me" element={<ProfilePage />} />
+            <Route path="me/activity" element={<MonthlyActivityPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

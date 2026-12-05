@@ -3,8 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Goal, Language } from '../api'
 import { CheckBox } from '../components/ui'
-import { allTimezones, countryNames, deviceTimezone, fold, GOALS, LANGUAGES, languageEndonym } from './options'
+import { allTimezones, countryNames, deviceTimezone, fold, GOALS } from './options'
 import { useLocale } from '../i18n/LocaleProvider'
+import { LANGUAGES, languageEndonym } from '../i18n/locale'
 
 /** Red asterisk after a required field's label (the label text itself says nothing extra). */
 export function RequiredMark() {
@@ -15,12 +16,22 @@ export function RequiredMark() {
   )
 }
 
-/** A country drawn as its two-letter code in a small framed tile (no emoji flags). */
-export function CountryCode({ code }: { code: string }) {
+const countryFlags = import.meta.glob<string>('../../node_modules/flag-icons/flags/4x3/*.svg', {
+  eager: true,
+  import: 'default',
+  query: '?url&no-inline',
+})
+
+function CountryFlag({ code, lazy = false }: { code: string; lazy?: boolean }) {
   return (
-    <span className="country-code" aria-hidden>
-      {code}
-    </span>
+    <img
+      className="country-flag"
+      src={countryFlags[`../../node_modules/flag-icons/flags/4x3/${code.toLowerCase()}.svg`]}
+      alt=""
+      width={34}
+      height={24}
+      loading={lazy ? 'lazy' : 'eager'}
+    />
   )
 }
 
@@ -34,7 +45,7 @@ export function LanguagePicker({
   labelledBy?: string
 }) {
   return (
-    <div className="choice-list" role="radiogroup" aria-labelledby={labelledBy}>
+    <div className="choice-list choice-list--languages" role="radiogroup" aria-labelledby={labelledBy}>
       {LANGUAGES.map((lang) => (
         <button
           key={lang}
@@ -48,9 +59,6 @@ export function LanguagePicker({
           <CheckBox />
           <span className="choice__text">
             <span className="choice__label">{languageEndonym(lang)}</span>
-          </span>
-          <span className="choice__code" aria-hidden>
-            {lang.toUpperCase()}
           </span>
         </button>
       ))}
@@ -99,7 +107,7 @@ export function CountryPicker({
         <span className="hint">{t('welcome.country.selected')}:</span>
         {selected ? (
           <>
-            <CountryCode code={selected.code} />
+            <CountryFlag code={selected.code} />
             <strong>{selected.name}</strong>
             <button type="button" className="text-btn" onClick={() => onChange(null)}>
               {t('welcome.country.clear')}
@@ -133,7 +141,7 @@ export function CountryPicker({
               checked={c.code === value}
               onChange={() => onChange(c.code)}
             />
-            <CountryCode code={c.code} />
+            <CountryFlag code={c.code} lazy />
             <span className="country-option__name">{c.name}</span>
           </label>
         ))}

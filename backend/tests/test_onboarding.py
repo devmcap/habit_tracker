@@ -3,7 +3,7 @@
 import pytest
 
 from app.countries import COUNTRY_CODES
-from tests.conftest import register
+from tests.conftest import PASSWORD, register
 
 ONBOARDING = {
     "display_name": "Ana",
@@ -23,6 +23,25 @@ def test_new_user_is_not_onboarded(client):
     me = client.get("/me").json()
     assert me["onboarded"] is False
     assert me["country"] is None and me["language"] is None and me["goals"] == []
+
+
+def test_email_registration_collects_name_during_onboarding(anon_client):
+    registration = anon_client.post(
+        "/auth/register", json={"email": "bea@example.com", "password": PASSWORD}
+    )
+    assert registration.status_code == 201, registration.text
+    assert registration.json()["display_name"] == ""
+    assert registration.json()["onboarded"] is False
+    assert anon_client.get("/me").json() == registration.json()
+
+    missing_name = {"language": "en", "timezone": "UTC"}
+    assert anon_client.post("/me/onboarding", json=missing_name).status_code == 422
+
+    onboarding = anon_client.post("/me/onboarding", json=missing_name | {"display_name": "  Beatriz  "})
+    assert onboarding.status_code == 200, onboarding.text
+    assert onboarding.json()["display_name"] == "Beatriz"
+    assert onboarding.json()["onboarded"] is True
+    assert anon_client.get("/me").json() == onboarding.json()
 
 
 def test_onboarding_saves_profile_and_starter_habits(client):
@@ -82,7 +101,7 @@ def test_onboarding_minimal_and_only_once(client):
         {"country": "XX"},
         {"country": "ESP"},
         {"country": "UK"},  # not ISO: the code for the United Kingdom is GB
-        {"language": "fr"},
+        {"language": "ja"},
         {"language": ""},
         {"language": None},
         {"timezone": "Mars/Olympus"},
@@ -119,7 +138,7 @@ def test_patch_validation(client):
     for body in [
         {"country": "ZZ"},
         {"country": "E"},
-        {"language": "de"},
+        {"language": "ja"},
         {"goals": ["health", "sleep"]},
         {"goals": None},
         {"goals": "health"},
@@ -132,3 +151,21 @@ def test_onboarding_is_per_user(client, make_client):
     other = make_client()
     register(other, "bob@example.com")
     assert other.get("/me").json()["onboarded"] is False
+
+
+@pytest.mark.parametrize(
+    ("language", "tag"),
+    [("de", "de-DE"), ("fr", "fr-CA"), ("it", "it-IT"), ("nl", "nl-BE"), ("pl", "pl-PL"), ("pt", "pt-BR")],
+)
+def test_added_languages_persist_through_onboarding_and_profile(client, language, tag):
+    onboarding = client.post("/me/onboarding", json=ONBOARDING | {"language": tag})
+    assert onboarding.status_code == 200, onboarding.text
+    assert onboarding.json()["language"] == language
+
+    client.patch("/me", json={"language": None}).raise_for_status()
+    assert client.get("/me").json()["language"] is None
+
+    profile = client.patch("/me", json={"language": tag.upper().replace("-", "_")})
+    assert profile.status_code == 200, profile.text
+    assert profile.json()["language"] == language
+    assert client.get("/me").json()["language"] == language

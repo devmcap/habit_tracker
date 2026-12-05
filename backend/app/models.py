@@ -40,7 +40,7 @@ class User(Base):
     week_starts_on: Mapped[int] = mapped_column(Integer, default=0)
     # Welcome form. ISO 3166-1 alpha-2 (e.g. "ES"); NULL = not given.
     country: Mapped[str | None] = mapped_column(String(2), default=None)
-    # UI language, BCP 47 primary tag ("es", "en"); NULL = follow the browser.
+    # UI language, BCP 47 primary tag; NULL = follow the browser.
     language: Mapped[str | None] = mapped_column(String(8), default=None)
     # What the user wants the app for: subset of schemas.GOALS, in that order.
     goals: Mapped[list[str]] = mapped_column(JSON, default=list)

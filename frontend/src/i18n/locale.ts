@@ -2,18 +2,28 @@ import type { WeekStart } from '../api'
 // Pure locale resolution: which language, which region, which formatting locale
 // and which first day of the week. No React, so it is easy to test and reuse.
 
-import { en, type Catalog } from './messages/en'
-import { es } from './messages/es'
+import { de } from './messages/de.ts'
+import { en, type Catalog } from './messages/en.ts'
+import { es } from './messages/es.ts'
+import { fr } from './messages/fr.ts'
+import { it } from './messages/it.ts'
+import { nl } from './messages/nl.ts'
+import { pl } from './messages/pl.ts'
+import { pt } from './messages/pt.ts'
 
 /** Add a language: create messages/<code>.ts typed as `Catalog`, then list it here. */
-export const CATALOGS = { en, es } satisfies Record<string, Catalog>
+export const CATALOGS = { en, es, de, fr, it, nl, pl, pt } satisfies Record<string, Catalog>
 
 export type Language = keyof typeof CATALOGS
 export const LANGUAGES = Object.keys(CATALOGS) as Language[]
 export const DEFAULT_LANGUAGE: Language = 'en'
 
 export function isLanguage(value: unknown): value is Language {
-  return typeof value === 'string' && value in CATALOGS
+  return typeof value === 'string' && Object.hasOwn(CATALOGS, value)
+}
+
+export function languageEndonym(language: Language): string {
+  return CATALOGS[language]['meta.languageName']
 }
 
 /** ISO 3166-1 alpha-2, upper case ("ES", "US"), or null when it isn't one. */

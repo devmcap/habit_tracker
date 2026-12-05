@@ -1,12 +1,13 @@
 """The current user's account: profile, avatar, credentials, sessions, stats, export, deletion."""
 
 import datetime as dt
-from collections import Counter
+from calendar import monthrange
+from collections import Counter, defaultdict
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -239,6 +240,60 @@ def get_stats(user: CurrentUser, db: DbSession):
             schemas.ActivityDay(date=day, count=per_day.get(day, 0))
             for day in (start + dt.timedelta(days=i) for i in range(ACTIVITY_DAYS))
         ],
+    )
+
+
+@router.get("/activity/monthly", response_model=schemas.MonthlyActivity)
+def get_monthly_activity(
+    user: CurrentUser,
+    db: DbSession,
+    month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
+):
+    today = user_today(user)
+    if month is None:
+        start = today.replace(day=1)
+    else:
+        try:
+            start = dt.date.fromisoformat(f"{month}-01")
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid month") from None
+    end = min(start.replace(day=monthrange(start.year, start.month)[1]), today)
+
+    # Completions already store the local calendar day selected by the user.
+    # Join through the owner and count archived habits alongside active ones.
+    habit = models.Habit
+    day = models.Completion.completed_on
+    completions = models.Completion.__table__.join(habit, models.Completion.habit_id == habit.id)
+    first = db.scalar(
+        select(func.min(day)).select_from(completions).where(habit.user_id == user.id, day <= today)
+    )
+    rows = db.execute(
+        select(habit.id, habit.name, habit.difficulty, day)
+        .select_from(completions)
+        .where(habit.user_id == user.id, day.between(start, end))
+    )
+    counts: dict[tuple[int, str, str], Counter[dt.date]] = defaultdict(Counter)
+    for habit_id, name, difficulty, completed_on in rows:
+        counts[habit_id, name, difficulty][completed_on] += 1
+
+    habits = []
+    for (habit_id, name, difficulty), per_day in counts.items():
+        points_per_completion = points_for(difficulty)
+        count = 0
+        daily_points = []
+        for offset in range((end - start).days + 1):
+            date = start + dt.timedelta(days=offset)
+            count += per_day[date]
+            daily_points.append(schemas.MonthlyPointsDay(date=date, points=count * points_per_completion))
+        habits.append(schemas.MonthlyHabitActivity(
+            id=habit_id, name=name, count=count, points=count * points_per_completion, daily_points=daily_points,
+        ))
+
+    return schemas.MonthlyActivity(
+        month=start.isoformat()[:7],
+        first_month=min(local_date(user.created_at, user_tz(user)), first or today, today).isoformat()[:7],
+        last_month=today.isoformat()[:7],
+        habits=habits,
     )
 
 

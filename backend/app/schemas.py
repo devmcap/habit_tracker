@@ -2,7 +2,7 @@
 
 import datetime as dt
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -127,7 +127,7 @@ class TodayOut(BaseModel):
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _USERNAME_RE = re.compile(r"^[a-z0-9_]{3,30}$")
 
-Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=128)]
 DisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)]
 WeekStart = Literal[0, 4, 5, 6]
@@ -163,8 +163,8 @@ def normalize_username(value: str | None) -> str | None:
 
 # ---------- Welcome form: country, language, goals ----------
 
-LANGUAGES = ("es", "en")
-Language = Literal["es", "en"]
+Language = Literal["en", "es", "de", "fr", "it", "nl", "pl", "pt"]
+LANGUAGES = get_args(Language)
 GOALS = ("health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other")
 Goal = Literal["health", "fitness", "productivity", "learning", "mindfulness", "finances", "relationships", "other"]
 MAX_STARTER_HABITS = 8
@@ -204,8 +204,8 @@ def normalize_goals(value: list[str] | None) -> list[str] | None:
 
 class RegisterIn(BaseModel):
     email: str
-    password: Password
-    display_name: DisplayName
+    password: NewPassword
+    display_name: DisplayName | None = None
 
     _email = field_validator("email")(normalize_email)
 
@@ -232,7 +232,7 @@ class UserOut(BaseModel):
     week_starts_on: WeekStart
     # ISO 3166-1 alpha-2 or null.
     country: str | None
-    # "es" | "en", or null = follow the browser.
+    # Supported UI language, or null = follow the browser.
     language: Language | None
     goals: list[Goal]
     # False until the welcome flow is done (POST /me/onboarding).
@@ -303,7 +303,7 @@ class EmailChange(BaseModel):
 class PasswordChange(BaseModel):
     # Ignored (may be omitted) when the account has no password yet: that sets the first one.
     current_password: str = Field(default="", max_length=128)
-    new_password: Password
+    new_password: NewPassword
 
 
 class PasswordConfirm(BaseModel):
@@ -328,6 +328,26 @@ class BestStreak(BaseModel):
 class ActivityDay(BaseModel):
     date: dt.date
     count: int
+
+
+class MonthlyPointsDay(BaseModel):
+    date: dt.date
+    points: int
+
+
+class MonthlyHabitActivity(BaseModel):
+    id: int
+    name: str
+    count: int
+    points: int
+    daily_points: list[MonthlyPointsDay]
+
+
+class MonthlyActivity(BaseModel):
+    month: str
+    first_month: str
+    last_month: str
+    habits: list[MonthlyHabitActivity]
 
 
 class StatsOut(BaseModel):

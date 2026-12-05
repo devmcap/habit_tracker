@@ -573,7 +573,7 @@ input[type='text'],
 input[type='email'],
 input[type='password'],
 input[type='search'],
-input[type='date'],
+.date-picker__trigger,
 input[type='time'],
 textarea,
 select {
@@ -660,6 +660,158 @@ select:focus-visible {
   width: auto;
 }
 
+.date-picker__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  text-align: start;
+}
+
+.date-picker__trigger svg {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.date-picker__trigger:hover,
+.date-picker__trigger[aria-expanded='true'] {
+  border-color: var(--pen);
+}
+
+.date-picker__trigger[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.date-picker__panel {
+  max-width: 24rem;
+  margin-top: var(--s-2);
+  padding: clamp(6px, 2vw, 12px);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  animation: calendar-panel-in var(--t-med) var(--ease-out) both;
+}
+
+.date-picker__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem auto auto;
+  align-items: center;
+  gap: var(--s-1);
+  padding-bottom: var(--s-2);
+  border-bottom: 1px solid var(--rule);
+}
+
+.date-picker__header :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--r-md);
+  background: var(--sheet);
+  font-size: var(--fs-sm);
+  font-weight: 620;
+}
+
+.date-picker__header .icon-btn {
+  min-width: clamp(34px, 11vw, 44px);
+}
+
+.date-picker__header .icon-btn:disabled {
+  opacity: 0.4;
+}
+
+.date-picker__next svg {
+  transform: rotate(180deg);
+}
+
+.date-picker__grid {
+  animation: calendar-grid-in var(--t-med) var(--ease-out) both;
+}
+
+.date-picker button,
+.date-picker + .presets .preset {
+  transition:
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    transform var(--t-fast) var(--ease-out);
+}
+
+.date-picker button:active:not(:disabled),
+.date-picker + .presets .preset:active {
+  transform: translateY(1px) scale(0.94);
+}
+
+.date-picker__trigger[aria-expanded='true'],
+.date-picker .icon-btn:active:not(:disabled) {
+  background: var(--pen-tint);
+}
+
+@keyframes calendar-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes calendar-grid-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.date-picker__week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.date-picker__week [role='columnheader'] {
+  padding: var(--s-2) 0;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.date-picker__day {
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.date-picker__day.is-outside {
+  color: var(--ink-3);
+}
+
+.date-picker__day:hover:not(:disabled) {
+  background: var(--pen-tint);
+  color: var(--pen);
+}
+
+.date-picker__day:disabled {
+  opacity: 0.4;
+}
+
+.date-picker__day[aria-current='date'] {
+  border-color: var(--pen);
+  font-weight: 700;
+}
+
+.date-picker__week [aria-selected='true'] .date-picker__day {
+  background: var(--pen);
+  color: var(--on-pen);
+  font-weight: 700;
+}
+
 /* Presets: quick fills under a field */
 .presets {
   display: flex;
@@ -693,7 +845,7 @@ select:focus-visible {
 .segmented {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 3px;
   border: 1.5px solid var(--rule-strong);
@@ -714,6 +866,7 @@ select:focus-visible {
   color: var(--ink-2);
   font-weight: 640;
   font-size: 0.9375rem;
+  overflow-wrap: anywhere;
   transition:
     background-color var(--t-fast),
     color var(--t-fast);
@@ -727,16 +880,6 @@ select:focus-visible {
 .segmented__opt.is-active {
   background: var(--pen);
   color: var(--on-pen);
-}
-
-.segmented--compact {
-  border-width: 1px;
-}
-
-.segmented--compact .segmented__opt {
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: var(--fs-sm);
 }
 
 .segmented--difficulty .segmented__opt {

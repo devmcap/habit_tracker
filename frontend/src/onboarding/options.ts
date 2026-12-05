@@ -1,6 +1,6 @@
 // Data behind the welcome flow: countries, languages, goals and starter habits.
 
-import type { Difficulty, Goal, Language } from '../api'
+import type { Difficulty, Goal } from '../api'
 import type { MessageKey } from '../i18n/LocaleProvider'
 
 type StarterHabitKey = Extract<MessageKey, `welcome.starterHabits.${string}`>
@@ -38,28 +38,6 @@ ZA ZM ZW
   .split(/\s+/)
 
 const COUNTRY_SET = new Set(COUNTRY_CODES)
-
-export const LANGUAGES: readonly Language[] = ['es', 'en']
-
-/** A language's name written in that same language ("Español", "English"). */
-export function languageEndonym(lang: Language): string {
-  try {
-    const name = new Intl.DisplayNames([lang], { type: 'language' }).of(lang)
-    if (name) return name.charAt(0).toLocaleUpperCase(lang) + name.slice(1)
-  } catch {
-    /* fall through */
-  }
-  return lang === 'es' ? 'Español' : 'English'
-}
-
-/** First supported language in the browser preferences, else English. */
-export function browserLanguage(): Language {
-  for (const tag of navigator.languages ?? [navigator.language]) {
-    const primary = tag.split('-')[0]?.toLowerCase()
-    if (primary === 'es' || primary === 'en') return primary
-  }
-  return 'en'
-}
 
 /** Region of the first browser locale that names one (e.g. "es-ES" → "ES"), if it is a real country. */
 export function browserCountry(): string | null {

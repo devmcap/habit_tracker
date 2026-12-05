@@ -55,7 +55,6 @@
   gap: 10px;
   font-size: var(--fs-xl);
   font-weight: 700;
-  font-stretch: var(--narrow);
   letter-spacing: var(--track-heading);
   color: var(--ink);
 }

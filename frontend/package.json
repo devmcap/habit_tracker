@@ -4,13 +4,14 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "npm run check:i18n && tsc -b && vite build",
+    "dev": "vite --bypass-lock",
+    "build": "npm run check:i18n && tsc -b && vite build --bypass-lock",
     "check:i18n": "node scripts/check-i18n.ts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview --bypass-lock"
   },
   "dependencies": {
+    "flag-icons": "7.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.3"

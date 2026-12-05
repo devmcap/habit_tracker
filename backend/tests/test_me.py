@@ -1,8 +1,10 @@
 import datetime as dt
+from contextlib import contextmanager
 
 from app import models
 from app.db import get_db
 from app.main import app
+from app.security import hash_password
 from tests.conftest import PASSWORD, register
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -126,24 +128,31 @@ def test_change_email(client, make_client):
 
 
 def test_password_change_invalidates_other_sessions(client, make_client):
+    legacy_password = "old-pass"
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        user = db.query(models.User).filter_by(email="ana@example.com").one()
+        user.password_hash = hash_password(legacy_password)
+        db.commit()
+
     laptop = make_client()
-    assert laptop.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 200
+    assert laptop.post("/auth/login", json={"email": "ana@example.com", "password": legacy_password}).status_code == 200
     sessions = client.get("/me/sessions").json()
     assert len(sessions) == 2 and sum(s["current"] for s in sessions) == 1
 
     wrong = client.post("/me/password", json={"current_password": "wrong-pass", "new_password": "new-password-1"})
     assert wrong.status_code == 400
-    assert client.post("/me/password", json={"current_password": PASSWORD, "new_password": "short"}).status_code == 422
+    short = client.post("/me/password", json={"current_password": legacy_password, "new_password": "a" * 11})
+    assert short.status_code == 422
 
-    changed = client.post("/me/password", json={"current_password": PASSWORD, "new_password": "new-password-1"})
+    changed = client.post("/me/password", json={"current_password": legacy_password, "new_password": "new-password"})
     assert changed.status_code == 204
     assert client.get("/me").status_code == 200  # this session survives
     assert laptop.get("/me").status_code == 401  # the other one is gone
     assert len(client.get("/me/sessions").json()) == 1
 
     fresh = make_client()
-    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": PASSWORD}).status_code == 401
-    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": "new-password-1"}).status_code == 200
+    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": legacy_password}).status_code == 401
+    assert fresh.post("/auth/login", json={"email": "ana@example.com", "password": "new-password"}).status_code == 200
 
 
 def test_revoke_sessions(client, make_client):
@@ -213,6 +222,102 @@ def test_stats_empty_account(client):
     assert stats["best_streak_ever"] is None
     assert stats["total_points"] == 0 and stats["perfect_days"] == 0
     assert all(day["count"] == 0 for day in stats["activity"])
+
+
+def test_monthly_activity_counts_local_dates_and_habit_points(client, make_client):
+    other = make_client()
+    other_user = register(other, "other@example.com")
+    user_id = client.get("/me").json()["id"]
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        db.get(models.User, user_id).timezone = "America/Los_Angeles"
+        active_from = dt.datetime(2024, 1, 1, tzinfo=dt.timezone.utc)
+        archived_at = dt.datetime(2024, 3, 5, tzinfo=dt.timezone.utc)
+        read = models.Habit(
+            user_id=user_id, name="Read", weekdays=list(range(7)), difficulty="easy",
+            created_at=active_from, archived_at=archived_at,
+        )
+        run = models.Habit(
+            user_id=user_id, name="Run", weekdays=list(range(7)), difficulty="hard", created_at=active_from,
+        )
+        foreign = models.Habit(user_id=other_user["id"], name="Foreign", weekdays=[3], difficulty="hard")
+        db.add_all([read, run, foreign])
+        db.flush()
+        db.add_all([
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 1, 31)),
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 2, 1)),
+            models.Completion(habit_id=read.id, completed_on=dt.date(2024, 2, 29)),
+            models.Completion(
+                habit_id=run.id, completed_on=dt.date(2024, 2, 29),
+                created_at=dt.datetime(2024, 3, 1, 3, tzinfo=dt.timezone.utc),
+            ),
+            models.Completion(habit_id=run.id, completed_on=dt.date(2024, 3, 1)),
+            models.Completion(habit_id=foreign.id, completed_on=dt.date(2024, 2, 29)),
+            models.Completion(habit_id=foreign.id, completed_on=dt.date(2023, 12, 31)),
+            models.Task(
+                user_id=user_id, name="Call", difficulty="hard",
+                completed_at=dt.datetime(2024, 2, 29, 20, tzinfo=dt.timezone.utc),
+            ),
+        ])
+        read_id, run_id = read.id, run.id
+        db.commit()
+
+    response = client.get("/me/activity/monthly", params={"month": "2024-02"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["month"] == "2024-02"
+    assert result["first_month"] == "2024-01"
+    habits = sorted(result["habits"], key=lambda h: h["id"])
+    assert [{key: value for key, value in habit.items() if key != "daily_points"} for habit in habits] == [
+        {"id": read_id, "name": "Read", "count": 2, "points": 10},
+        {"id": run_id, "name": "Run", "count": 1, "points": 20},
+    ]
+    dates = [f"2024-02-{day:02d}" for day in range(1, 30)]
+    for habit, points in zip(habits, [[5] * 28 + [10], [0] * 28 + [20]], strict=True):
+        assert habit["daily_points"] == [
+            {"date": date, "points": total} for date, total in zip(dates, points, strict=True)
+        ]
+
+
+def test_monthly_activity_stops_at_local_today(client, monkeypatch):
+    monkeypatch.setattr("app.routers.me.user_today", lambda user: dt.date(2024, 2, 2))
+    user_id = client.get("/me").json()["id"]
+    with contextmanager(app.dependency_overrides[get_db])() as db:
+        habit = models.Habit(user_id=user_id, name="Read", weekdays=list(range(7)), difficulty="easy")
+        db.add(habit)
+        db.flush()
+        db.add_all([
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 2, 2)),
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 2, 3)),
+            models.Completion(habit_id=habit.id, completed_on=dt.date(2024, 3, 1)),
+        ])
+        db.commit()
+        habit_id = habit.id
+
+    path = "/me/activity/monthly"
+    response = client.get(path)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["month"] == result["last_month"] == "2024-02"
+    assert result["habits"] == [{
+        "id": habit_id, "name": "Read", "count": 1, "points": 5,
+        "daily_points": [
+            {"date": "2024-02-01", "points": 0},
+            {"date": "2024-02-02", "points": 5},
+        ],
+    }]
+    assert client.get(path, params={"month": "2024-03"}).json()["habits"] == []
+
+
+def test_monthly_activity_default_empty_validation_and_auth(client, anon_client):
+    path = "/me/activity/monthly"
+    assert anon_client.get(path).status_code == 401
+    today = client.get("/today").json()["date"]
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.json()["month"] == today[:7]
+    assert response.json()["habits"] == []
+    for month in ("2024-13", "2024-2", "0000-01", "2024-02-01"):
+        assert client.get(path, params={"month": month}).status_code == 422
 
 
 def test_export(client):

@@ -51,6 +51,17 @@ def test_login_logout(make_client):
     assert browser.post("/auth/logout").status_code == 204
 
 
+def test_registration_password_minimum(anon_client):
+    registration = {"email": "bea@example.com", "display_name": "Bea"}
+    short = anon_client.post("/auth/register", json={**registration, "password": "🐴" * 11})
+    assert short.status_code == 422
+    issue, = short.json()["detail"]
+    assert issue["loc"] == ["body", "password"]
+    assert issue["ctx"]["min_length"] == 12
+
+    register(anon_client, password="🐴" * 12, **registration)
+
+
 def test_wrong_password_and_unknown_email_get_same_error(make_client):
     register(make_client(), "bea@example.com")
     browser = make_client()

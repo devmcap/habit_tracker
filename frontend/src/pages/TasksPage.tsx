@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, NetworkError, type Difficulty, type Task, type TaskStatus } from '../api'
-import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from '../components/icons'
+import { DatePicker } from '../components/DatePicker'
+import { EditIcon, PlusIcon, TrashIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { CheckBox, DifficultyLabel, DifficultyPicker, EmptyState, ErrorNotice, Sheet, SkeletonList, Unavailable } from '../components/ui'
 import { addDays, dueLabel, todayISO, toLocalISODate } from '../dates'
@@ -276,14 +277,13 @@ function TaskForm({
       <Field id={form.id('due_date')} label={t('tasks.dueDate')} optional error={form.errors.due_date}>
         {(aria) => (
           <>
-            <div className="date-row">
-              <input type="date" {...form.input('due_date')} {...aria} />
-              {dueDate && (
-                <button type="button" className="icon-btn" aria-label={t('tasks.clearDueDate')} onClick={() => setDueDate('')}>
-                  <CloseIcon size={18} />
-                </button>
-              )}
-            </div>
+            <DatePicker
+              {...aria}
+              id={form.id('due_date')}
+              value={dueDate}
+              onChange={setDueDate}
+              onBlur={() => form.blur('due_date')}
+            />
             <div className="presets">
               <button type="button" className={`preset${dueDate === today ? ' is-on' : ''}`} onClick={() => setDueDate(today)}>
                 {t('tasks.presetToday')}
