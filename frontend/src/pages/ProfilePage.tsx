@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
-import { api, errorMessage, NetworkError, type ActivityDay, type Stats } from '../api'
+import { api, NetworkError, type ActivityDay, type Stats } from '../api'
 import { useAuth, useMe } from '../auth'
 import { Avatar } from '../components/Avatar'
 import { CameraIcon, SettingsIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet, SkeletonList, Unavailable } from '../components/ui'
-import { orderedWeekdays, parseLocalISODate, WEEKDAY_SHORT } from '../dates'
+import { orderedWeekdays, parseLocalISODate } from '../dates'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 import { squareAvatar, type ProcessedImage } from '../image'
 import { useReloadSignal } from '../reload'
 
@@ -15,7 +16,10 @@ export default function ProfilePage() {
   const reloadSignal = useReloadSignal()
   const [stats, setStats] = useState<Stats | null>(null)
   const [failed, setFailed] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const l = useLocale()
+  const { t, errorMessage } = l
+  useDocumentTitle('profile.title')
 
   const load = useCallback(async () => {
     try {
@@ -24,7 +28,7 @@ export default function ProfilePage() {
       setError(null)
     } catch (err) {
       setFailed(err instanceof NetworkError)
-      setError(err instanceof NetworkError ? null : errorMessage(err))
+      setError(err instanceof NetworkError ? null : err)
     }
   }, [])
 
@@ -32,7 +36,7 @@ export default function ProfilePage() {
     void load()
   }, [load, reloadSignal])
 
-  const memberSince = new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  const memberSince = l.date(new Date(user.created_at), { month: 'long', year: 'numeric' })
 
   return (
     <div className="page profile">
@@ -42,14 +46,14 @@ export default function ProfilePage() {
           <h1 className="profile__name">{user.display_name}</h1>
           {user.username && <p className="profile__handle">@{user.username}</p>}
           {user.bio && <p className="profile__bio">{user.bio}</p>}
-          <p className="profile__since">Member since {memberSince}</p>
+          <p className="profile__since">{t('profile.memberSince', { date: memberSince })}</p>
         </div>
         <Link to="/settings" className="btn btn--secondary profile__settings">
-          <SettingsIcon size={18} /> Settings
+          <SettingsIcon size={18} /> {t('profile.settings')}
         </Link>
       </header>
 
-      {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+      {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
 
       {stats === null ? (
         failed ? <Unavailable onRetry={() => void load()} /> : <SkeletonList rows={3} />
@@ -57,37 +61,37 @@ export default function ProfilePage() {
         <>
           <section className="block" aria-labelledby="profile-record">
             <div className="block__head">
-              <h2 id="profile-record">Record</h2>
+              <h2 id="profile-record">{t('profile.record')}</h2>
             </div>
             <div className="record">
               <p className="record__lead">
-                <span className="record__lead-value">{stats.total_points.toLocaleString()}</span>
-                <span className="record__lead-label">points earned so far</span>
+                <span className="record__lead-value">{l.number(stats.total_points)}</span>
+                <span className="record__lead-label">{t('profile.pointsLead', { count: stats.total_points })}</span>
               </p>
               <dl className="ledger">
                 <LedgerRow
-                  label="Best streak"
-                  value={`${stats.best_streak_ever?.length ?? 0} days`}
+                  label={t('profile.bestStreak')}
+                  value={t('common.days', { count: stats.best_streak_ever?.length ?? 0 })}
                   note={stats.best_streak_ever?.habit_name}
                 />
-                <LedgerRow label="Perfect days" value={stats.perfect_days.toLocaleString()} />
-                <LedgerRow label="Habit check-ins" value={stats.total_completions.toLocaleString()} />
+                <LedgerRow label={t('profile.perfectDays')} value={l.number(stats.perfect_days)} />
+                <LedgerRow label={t('profile.checkins')} value={l.number(stats.total_completions)} />
                 <LedgerRow
-                  label="Active habits"
-                  value={stats.habits_active.toLocaleString()}
-                  note={stats.habits_archived > 0 ? `${stats.habits_archived} archived` : undefined}
+                  label={t('profile.activeHabits')}
+                  value={l.number(stats.habits_active)}
+                  note={stats.habits_archived > 0 ? t('profile.archivedCount', { count: stats.habits_archived }) : undefined}
                 />
-                <LedgerRow label="Tasks done" value={stats.tasks_done.toLocaleString()} />
+                <LedgerRow label={t('profile.tasksDone')} value={l.number(stats.tasks_done)} />
               </dl>
             </div>
           </section>
 
           <section className="block" aria-labelledby="profile-activity">
             <div className="block__head">
-              <h2 id="profile-activity">Activity</h2>
-              <span className="block__meta">Last 12 months</span>
+              <h2 id="profile-activity">{t('profile.activity')}</h2>
+              <span className="block__meta">{t('profile.lastYear')}</span>
             </div>
-            <Heatmap days={stats.activity} weekStartsOn={user.week_starts_on} />
+            <Heatmap days={stats.activity} weekStartsOn={l.weekStartsOn} />
           </section>
         </>
       )}
@@ -116,7 +120,8 @@ function AvatarEditor() {
   const inputRef = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<(ProcessedImage & { url: string }) | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const { t, errorMessage } = useLocale()
 
   // Free the preview object URL when it is replaced or the editor unmounts.
   useEffect(() => () => {
@@ -143,9 +148,9 @@ function AvatarEditor() {
     try {
       setUser(await api.uploadAvatar(pending.blob, pending.filename))
       setPending(null)
-      toast({ message: 'Profile photo updated', kind: 'success' })
+      toast({ message: t('profile.photoUpdated'), kind: 'success' })
     } catch (err) {
-      setError(errorMessage(err))
+      setError(err)
     } finally {
       setBusy(false)
     }
@@ -154,7 +159,7 @@ function AvatarEditor() {
   const remove = async () => {
     try {
       setUser(await api.removeAvatar())
-      toast({ message: 'Profile photo removed', kind: 'success' })
+      toast({ message: t('profile.photoRemoved'), kind: 'success' })
     } catch (err) {
       if (!(err instanceof NetworkError)) toast({ message: errorMessage(err), kind: 'error' })
     }
@@ -166,7 +171,7 @@ function AvatarEditor() {
         type="button"
         className="avatar-editor__pick"
         onClick={() => inputRef.current?.click()}
-        aria-label={user.avatar_url ? 'Change profile photo' : 'Add profile photo'}
+        aria-label={t(user.avatar_url ? 'profile.changePhoto' : 'profile.addPhoto')}
       >
         <Avatar user={user} size={88} />
         <span className="avatar-editor__badge" aria-hidden>
@@ -175,25 +180,25 @@ function AvatarEditor() {
       </button>
       {user.avatar_url && (
         <button type="button" className="text-btn avatar-editor__remove" onClick={() => void remove()}>
-          Remove photo
+          {t('profile.removePhoto')}
         </button>
       )}
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e)} />
 
-      <Sheet title="New profile photo" open={pending !== null} onClose={() => setPending(null)}>
+      <Sheet title={t('profile.newPhoto')} open={pending !== null} onClose={() => setPending(null)}>
         {pending && (
           <div className="form">
             <div className="avatar-preview">
               <Avatar user={user} size={160} src={pending.url} />
-              <p className="hint">Cropped to a square and resized to 256 px.</p>
+              <p className="hint">{t('profile.cropHint')}</p>
             </div>
-            {error && <ErrorNotice message={error} />}
+            {error != null && <ErrorNotice message={errorMessage(error)} />}
             <div className="button-row">
               <button type="button" className="btn btn--secondary" onClick={() => inputRef.current?.click()} disabled={busy}>
-                Choose another
+                {t('profile.chooseAnother')}
               </button>
               <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={busy}>
-                {busy ? 'Saving…' : 'Save photo'}
+                {busy ? t('common.saving') : t('profile.savePhoto')}
               </button>
             </div>
           </div>
@@ -211,6 +216,8 @@ function level(count: number, max: number): number {
 }
 
 function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: number }) {
+  const l = useLocale()
+  const { t, rich } = l
   const scrollRef = useRef<HTMLDivElement>(null)
 
   // Show the most recent weeks first on narrow screens.
@@ -226,12 +233,12 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
   const apiWeekdayOfFirst = (first.getDay() + 6) % 7
   const leading = (apiWeekdayOfFirst - weekStartsOn + 7) % 7
   const active = days.filter((d) => d.count > 0).length
-  const rowLabels = orderedWeekdays(weekStartsOn).map((d, i) => (i % 2 === 1 ? WEEKDAY_SHORT[d] : ''))
+  const rowLabels = orderedWeekdays(weekStartsOn).map((d, i) => (i % 2 === 1 ? l.capitalize(l.weekday(d, 'short')) : ''))
   // Month names above the column holding each month's first day.
   const months = days.flatMap((d, i) => {
     const date = parseLocalISODate(d.date)
     if (date.getDate() !== 1) return []
-    return [{ col: Math.floor((leading + i) / 7), label: date.toLocaleDateString(undefined, { month: 'short' }) }]
+    return [{ col: Math.floor((leading + i) / 7), label: l.capitalize(l.date(date, { month: 'short' })) }]
   })
 
   return (
@@ -250,12 +257,12 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
               </span>
             ))}
           </div>
-          <div className="heatmap__grid" role="img" aria-label={`Activity on ${active} of the last ${days.length} days`}>
+          <div className="heatmap__grid" role="img" aria-label={t('heatmap.label', { active, total: days.length })}>
             {Array.from({ length: leading }, (_, i) => (
               <span key={`pad-${i}`} className="heatmap__cell is-pad" />
             ))}
             {days.map((d) => {
-              const label = parseLocalISODate(d.date).toLocaleDateString(undefined, {
+              const label = l.date(parseLocalISODate(d.date), {
                 weekday: 'short',
                 month: 'short',
                 day: 'numeric',
@@ -264,7 +271,7 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
                 <span
                   key={d.date}
                   className={`heatmap__cell lvl-${level(d.count, max)}`}
-                  title={`${d.count === 0 ? 'Nothing done' : `${d.count} done`} on ${label}`}
+                  title={t('heatmap.cell', { count: d.count, date: label })}
                 />
               )
             })}
@@ -272,15 +279,13 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
         </div>
       </div>
       <div className="heatmap__legend">
-        <span>
-          <strong>{active}</strong> active days
-        </span>
+        <span>{rich('heatmap.activeDays', { count: active })}</span>
         <span className="heatmap__scale" aria-hidden>
-          Less
+          {t('heatmap.less')}
           {[0, 1, 2, 3, 4].map((l) => (
             <span key={l} className={`heatmap__cell lvl-${l}`} />
           ))}
-          More
+          {t('heatmap.more')}
         </span>
       </div>
     </div>

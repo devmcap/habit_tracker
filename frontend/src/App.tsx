@@ -12,26 +12,30 @@ import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import TasksPage from './pages/TasksPage'
 import TodayPage from './pages/TodayPage'
+import { LocaleProvider, useLocale } from './i18n/LocaleProvider'
 import { ReloadSignal } from './reload'
 
 const TABS = [
-  { to: '/', label: 'Today', Icon: TodayIcon, end: true },
-  { to: '/habits', label: 'Habits', Icon: RepeatIcon, end: false },
-  { to: '/tasks', label: 'Tasks', Icon: ListIcon, end: false },
+  { to: '/', label: 'nav.today', Icon: TodayIcon, end: true },
+  { to: '/habits', label: 'nav.habits', Icon: RepeatIcon, end: false },
+  { to: '/tasks', label: 'nav.tasks', Icon: ListIcon, end: false },
 ] as const
 
 export default function App() {
   return (
     <AuthProvider>
-      <ToastProvider>
-        <AppContent />
-      </ToastProvider>
+      <LocaleProvider>
+        <ToastProvider>
+          <AppContent />
+        </ToastProvider>
+      </LocaleProvider>
     </AuthProvider>
   )
 }
 
 function AppContent() {
   const { state: auth, refresh } = useAuth()
+  const { t } = useLocale()
   const [online, setOnline] = useState(true)
   const [checking, setChecking] = useState(false)
   const [reloadSignal, setReloadSignal] = useState(0)
@@ -84,11 +88,11 @@ function AppContent() {
           <div className="offline-banner" role="alert">
             <AlertIcon size={18} />
             <div className="offline-banner__text">
-              <strong>Can’t reach the server.</strong>
-              <span>Check that the backend is running on port 8000.</span>
+              <strong>{t('offline.title')}</strong>
+              <span>{t('offline.body')}</span>
             </div>
             <button type="button" className="btn btn--secondary btn--sm" onClick={() => void retry()} disabled={checking}>
-              {checking ? 'Checking…' : 'Retry'}
+              {checking ? t('offline.checking') : t('common.retry')}
             </button>
           </div>
         )}
@@ -121,28 +125,29 @@ function AppContent() {
 /** Navigation + page outlet for logged-in users. */
 function Shell() {
   const user = useMe()
+  const { t } = useLocale()
   // Settings lives under the profile, so keep the "Me" tab highlighted there too.
   const inSettings = useLocation().pathname.startsWith('/settings')
   return (
     <>
-      <nav className="tabbar" aria-label="Main">
+      <nav className="tabbar" aria-label={t('nav.main')}>
         <p className="wordmark tabbar__brand" aria-hidden>
           <TallyMark size={26} />
-          Streaks
+          {t('app.name')}
         </p>
         {TABS.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `tab${isActive ? ' is-active' : ''}`}>
             <Icon size={24} />
-            <span className="tab__label">{label}</span>
+            <span className="tab__label">{t(label)}</span>
           </NavLink>
         ))}
         <NavLink
           to="/me"
           className={({ isActive }) => `tab tab--me${isActive || inSettings ? ' is-active' : ''}`}
-          aria-label={`Profile: ${user.display_name}`}
+          aria-label={t('nav.profileOf', { name: user.display_name })}
         >
           <Avatar user={user} size={26} />
-          <span className="tab__label">Me</span>
+          <span className="tab__label">{t('nav.me')}</span>
           <span className="tab__name" aria-hidden>
             {user.display_name}
           </span>

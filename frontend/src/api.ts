@@ -84,7 +84,17 @@ export interface User {
   reminder_time: string
   week_starts_on: WeekStart
   created_at: string
+  // Onboarding fields. Optional until every backend sends them; null = not chosen yet.
+  /** ISO 3166-1 alpha-2 country, e.g. "ES". Drives date/number formats and the default week start. */
+  country?: string | null
+  /** App language chosen by the user. */
+  language?: AppLanguage | null
+  goals?: string[]
+  onboarded?: boolean
 }
+
+/** Languages the app ships catalogs for (see src/i18n). */
+export type AppLanguage = 'es' | 'en'
 
 export interface UserUpdate {
   display_name?: string
@@ -94,6 +104,8 @@ export interface UserUpdate {
   reminder_enabled?: boolean
   reminder_time?: string
   week_starts_on?: WeekStart
+  country?: string | null
+  language?: AppLanguage | null
 }
 
 export interface SessionInfo {

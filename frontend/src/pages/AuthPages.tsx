@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
-import { api, ApiError, errorMessage } from '../api'
+import { api, ApiError } from '../api'
 import { useAuth, type LoginRedirectState } from '../auth'
 import { TallyMark } from '../components/icons'
 import { ErrorNotice } from '../components/ui'
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
+import { useDocumentTitle, useLocale } from '../i18n/LocaleProvider'
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
 function useRedirectTarget(): string {
@@ -12,13 +14,17 @@ function useRedirectTarget(): string {
 }
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+  const { t } = useLocale()
   return (
     <div className="auth">
       <div className="auth__inner">
-        <p className="wordmark auth__brand">
-          <TallyMark size={28} />
-          Streaks
-        </p>
+        <div className="auth__top">
+          <p className="wordmark auth__brand">
+            <TallyMark size={28} />
+            {t('app.name')}
+          </p>
+          <LanguageSwitcher compact />
+        </div>
         <h1 className="auth__title">{title}</h1>
         <p className="auth__subtitle">{subtitle}</p>
         {children}
@@ -35,6 +41,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { t, errorMessage } = useLocale()
+  useDocumentTitle('auth.loginTitle')
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -46,21 +54,21 @@ export function LoginPage() {
     try {
       setUser(await api.login({ email: email.trim(), password }))
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'That email and password don’t match. Try again.' : errorMessage(err))
+      setError(err instanceof ApiError && err.status === 401 ? t('auth.badCredentials') : errorMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
+    <AuthShell title={t('auth.loginTitle')} subtitle={t('auth.loginSubtitle')}>
       <form className="form" onSubmit={submit}>
         <label className="field">
-          <span className="field__label">Email</span>
+          <span className="field__label">{t('common.email')}</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
         </label>
         <label className="field">
-          <span className="field__label">Password</span>
+          <span className="field__label">{t('common.password')}</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -71,13 +79,13 @@ export function LoginPage() {
         </label>
         {error && <ErrorNotice message={error} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
-          {busy ? 'Logging in…' : 'Log in'}
+          {busy ? t('auth.loginBusy') : t('auth.loginSubmit')}
         </button>
       </form>
       <p className="auth__switch">
-        New here?{' '}
+        {t('auth.newHere')}{' '}
         <Link to="/register" state={location.state}>
-          Create an account
+          {t('auth.createAccountLink')}
         </Link>
       </p>
     </AuthShell>
@@ -93,6 +101,8 @@ export function RegisterPage() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { t, errorMessage } = useLocale()
+  useDocumentTitle('auth.registerTitle')
 
   // Logged in (already, or just now): leave the auth page.
   if (user) return <Navigate to={target} replace />
@@ -102,7 +112,7 @@ export function RegisterPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (password.length < 8) {
-      setError('Your password needs at least 8 characters.')
+      setError(t('auth.passwordTooShort'))
       return
     }
     setBusy(true)
@@ -112,7 +122,7 @@ export function RegisterPage() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 409
-          ? 'There’s already an account with this email. Try logging in instead.'
+          ? t('auth.emailTaken')
           : errorMessage(err),
       )
     } finally {
@@ -121,10 +131,10 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
+    <AuthShell title={t('auth.registerTitle')} subtitle={t('auth.registerSubtitle')}>
       <form className="form" onSubmit={submit}>
         <label className="field">
-          <span className="field__label">Your name</span>
+          <span className="field__label">{t('auth.yourName')}</span>
           <input
             type="text"
             autoComplete="name"
@@ -136,11 +146,11 @@ export function RegisterPage() {
           />
         </label>
         <label className="field">
-          <span className="field__label">Email</span>
+          <span className="field__label">{t('common.email')}</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label className="field">
-          <span className="field__label">Password</span>
+          <span className="field__label">{t('common.password')}</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -149,17 +159,17 @@ export function RegisterPage() {
             minLength={8}
             required
           />
-          <span className={`field__hint${tooShort ? ' field__hint--error' : ''}`}>At least 8 characters.</span>
+          <span className={`field__hint${tooShort ? ' field__hint--error' : ''}`}>{t('auth.passwordHint')}</span>
         </label>
         {error && <ErrorNotice message={error} />}
         <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
-          {busy ? 'Creating account…' : 'Create account'}
+          {busy ? t('auth.registerBusy') : t('auth.registerSubmit')}
         </button>
       </form>
       <p className="auth__switch">
-        Already have an account?{' '}
+        {t('auth.haveAccount')}{' '}
         <Link to="/login" state={location.state}>
-          Log in
+          {t('auth.loginLink')}
         </Link>
       </p>
     </AuthShell>

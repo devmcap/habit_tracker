@@ -35,7 +35,8 @@ To open it from your phone on the same Wi-Fi: `npm run dev -- --host`, then visi
 
 | Command           | What it does                                         |
 | ----------------- | ---------------------------------------------------- |
-| `npm run build`   | Type-check (`tsc -b`) and build to `dist/`           |
+| `npm run build`   | Check catalogs, type-check (`tsc -b`), build to `dist/` |
+| `npm run check:i18n` | Check every catalog has the same keys, arguments and tags as `en` |
 | `npm run preview` | Serve the production build locally                   |
 | `npm run lint`    | Lint with oxlint                                     |
 
@@ -49,6 +50,15 @@ src/
   image.ts            Client-side avatar crop (square) + resize (256 px) to WebP/JPEG
   dates.ts            Local-date helpers (always local YYYY-MM-DD, never UTC)
   reload.ts           "Backend is back" signal so pages reload after an outage
+  i18n/
+    LocaleProvider.tsx  useLocale(): t(), rich(), number/date/weekday formatting, week start,
+                        setLanguage/setCountry; useDocumentTitle()
+    locale.ts         Language/region detection, locale tag, week start per country, catalog list
+    format.ts         Tiny ICU MessageFormat subset (args, plural, select, <b> tags)
+    errors.ts         Maps API/network/image errors to translated messages
+    LanguageSwitcher.tsx  Language buttons (Settings and login/register)
+    messages/en.ts    English catalog: source of truth for keys
+    messages/es.ts    Spanish catalog (typed as `Catalog`, so keys must match)
   App.tsx             Routes, auth guard, shell (tab navigation + avatar), offline banner
   components/
     ui.tsx            Sheet (dialog), pickers, badges, empty/loading states
@@ -71,3 +81,26 @@ src/
     components.css    Buttons, rows, check boxes, tally, forms, sheet, toast...
     pages.css         Page-specific styles (Today, Habits, Tasks, auth, Profile, Settings)
 ```
+
+## Languages and regional formats
+
+Every user-facing string lives in `src/i18n/messages/*.ts`; components call `useLocale().t(key, values)`.
+Messages use a small ICU subset: `{name}`, `{count, plural, one {# day} other {# days}}`, `{x, select, … other {…}}`
+and `<b>…</b>` (rendered by `rich()`). Numbers passed as values are formatted for the locale.
+
+- **Language**: the account's `language` (from `GET /me`), else the choice saved in this browser
+  (`localStorage["streaks.locale"]`, set by the switchers), else the first supported browser language, else English.
+- **Region**: the account's `country`, else the saved choice, else the region of the first browser language.
+- **Formatting locale** = language + region (`es-MX`, `en-GB`): all dates, weekday/month names and numbers go through
+  `Intl` with it, so the day/month order and separators follow the country.
+- **Week start**: the user's `week_starts_on` setting; the country default (`Intl.Locale` week info, with a small
+  fallback table) applies only when the account has no setting.
+- Changing the language in Settings switches instantly, sets `<html lang>` and saves it with `PATCH /me`.
+
+### Adding a language
+
+1. Copy `src/i18n/messages/es.ts` to `<code>.ts`, export it typed as `Catalog`, and translate every value.
+2. Register it in `CATALOGS` in `src/i18n/locale.ts` and add the code to `AppLanguage` in `src/api.ts`
+   (and to the backend's accepted languages).
+3. Run `npm run check:i18n` (also part of `npm run build`): it fails on missing/extra keys, or when a
+   translation uses different `{arguments}` or tags than English.

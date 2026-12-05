@@ -1,43 +1,49 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { api, ApiError, errorMessage, NetworkError, type SessionInfo, type WeekStart } from '../api'
+import { api, ApiError, NetworkError, type SessionInfo, type WeekStart } from '../api'
 import { useAuth, useMe } from '../auth'
 import { ChevronLeftIcon, DownloadIcon, LogoutIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher'
+import { COUNTRIES, detectRegion } from '../i18n/locale'
+import { useDocumentTitle, useLocale, type Localizer } from '../i18n/LocaleProvider'
 
 export default function SettingsPage() {
   const { logout } = useAuth()
   const navigate = useNavigate()
+  const { t } = useLocale()
+  useDocumentTitle('settings.title')
 
   return (
     <div className="page settings">
       <header className="page__head">
         <div>
           <Link to="/me" className="back-link">
-            <ChevronLeftIcon size={18} /> Profile
+            <ChevronLeftIcon size={18} /> {t('settings.back')}
           </Link>
-          <h1>Settings</h1>
+          <h1>{t('settings.title')}</h1>
         </div>
       </header>
 
       <ProfileSection />
+      <LanguageSection />
       <PreferencesSection />
       <EmailSection />
       <PasswordSection />
       <SessionsSection />
 
-      <SettingsCard title="Your data" description="Download your habits, history, tasks and profile as a JSON file.">
+      <SettingsCard title={t('settings.dataTitle')} description={t('settings.dataDescription')}>
         <ExportButton />
       </SettingsCard>
 
-      <SettingsCard title="Log out" description="End your session on this device.">
+      <SettingsCard title={t('settings.logoutTitle')} description={t('settings.logoutDescription')}>
         <button
           type="button"
           className="btn btn--secondary"
           onClick={() => void logout().then(() => navigate('/login', { replace: true }))}
         >
-          <LogoutIcon size={18} /> Log out
+          <LogoutIcon size={18} /> {t('settings.logout')}
         </button>
       </SettingsCard>
 
@@ -71,8 +77,9 @@ function SettingsCard({
 /** Small helper for "saving / error" state shared by the section forms. */
 function useSubmit() {
   const toast = useToast()
+  const { errorMessage } = useLocale()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [rawError, setError] = useState<unknown>(null)
   const run = async (action: () => Promise<void>, success: string) => {
     setBusy(true)
     setError(null)
@@ -81,12 +88,14 @@ function useSubmit() {
       toast({ message: success, kind: 'success' })
       return true
     } catch (err) {
-      setError(errorMessage(err))
+      setError(err)
       return false
     } finally {
       setBusy(false)
     }
   }
+  // Translated at render time, so a language switch also updates a visible error.
+  const error = rawError == null ? null : errorMessage(rawError)
   return { busy, error, run }
 }
 
@@ -99,51 +108,117 @@ function ProfileSection() {
   const [username, setUsername] = useState(user.username ?? '')
   const [bio, setBio] = useState(user.bio)
   const { busy, error, run } = useSubmit()
+  const { t } = useLocale()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     void run(async () => {
       setUser(await api.updateMe({ display_name: displayName.trim(), username: username.trim() || null, bio: bio.trim() }))
-    }, 'Profile saved')
+    }, t('settings.profileSaved'))
   }
 
   return (
-    <SettingsCard title="Profile">
+    <SettingsCard title={t('settings.profileTitle')}>
       <form className="form" onSubmit={submit}>
         <label className="field">
-          <span className="field__label">Display name</span>
+          <span className="field__label">{t('settings.displayName')}</span>
           <input type="text" value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={50} required />
         </label>
         <label className="field">
-          <span className="field__label">Username</span>
+          <span className="field__label">{t('settings.username')}</span>
           <div className="input-prefix">
             <span aria-hidden>@</span>
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value.replace(/^@/, ''))}
-              placeholder="optional"
+              placeholder={t('settings.usernamePlaceholder')}
               maxLength={30}
               pattern="[A-Za-z0-9_]{3,30}"
-              title="3–30 letters, numbers or underscores"
+              title={t('settings.usernameRule')}
               autoCapitalize="none"
               spellCheck={false}
             />
           </div>
-          <span className="field__hint">3–30 letters, numbers or underscores.</span>
+          <span className="field__hint">{t('settings.usernameHint')}</span>
         </label>
         <label className="field">
-          <span className="field__label">Bio</span>
+          <span className="field__label">{t('settings.bio')}</span>
           <textarea value={bio} onChange={(e) => setBio(e.target.value)} maxLength={160} rows={3} />
-          <span className="field__hint">{160 - bio.length} characters left</span>
+          <span className="field__hint">{t('settings.charsLeft', { count: 160 - bio.length })}</span>
         </label>
         {error && <ErrorNotice message={error} />}
         <div className="button-row">
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save profile'}
+            {busy ? t('common.saving') : t('settings.saveProfile')}
           </button>
         </div>
       </form>
+    </SettingsCard>
+  )
+}
+
+/* ---------- Language and region ---------- */
+
+function regionNames(language: string): (code: string) => string {
+  try {
+    const names = new Intl.DisplayNames([language], { type: 'region' })
+    return (code) => names.of(code) ?? code
+  } catch {
+    return (code) => code
+  }
+}
+
+function LanguageSection() {
+  const l = useLocale()
+  const { t, language, region, regionChosen, setCountry, errorMessage } = l
+  const toast = useToast()
+  const nameOf = useMemo(() => regionNames(language), [language])
+  const countries = useMemo(() => {
+    // Keep a country chosen elsewhere (e.g. onboarding) selectable even if it isn't in the short list.
+    const codes = region && regionChosen && !COUNTRIES.includes(region) ? [...COUNTRIES, region] : COUNTRIES
+    return codes.map((code) => ({ code, name: nameOf(code) })).sort((a, b) => a.name.localeCompare(b.name, language))
+  }, [nameOf, language, region, regionChosen])
+  const detected = detectRegion()
+  const onError = (err: unknown) => toast({ message: errorMessage(err), kind: 'error' })
+
+  // A day above 12 so the preview shows the day/month order unambiguously.
+  const sample = new Date(2026, 11, 31)
+  const preview = t('settings.regionPreview', {
+    date: l.date(sample, { year: 'numeric', month: '2-digit', day: '2-digit' }),
+    number: l.number(1234.5),
+  })
+
+  return (
+    <SettingsCard title={t('settings.languageTitle')} description={t('settings.languageDescription')}>
+      <div className="form">
+        <div className="field">
+          <span className="field__label">{t('settings.language')}</span>
+          <LanguageSwitcher onError={onError} />
+        </div>
+        <label className="field">
+          <span className="field__label">{t('settings.region')}</span>
+          <select
+            value={regionChosen && region ? region : ''}
+            onChange={(e) => {
+              const next = e.target.value || null
+              setCountry(next).then(() => toast({ message: t('settings.regionSaved'), kind: 'success' }), onError)
+            }}
+          >
+            <option value="">
+              {detected
+                ? t('settings.regionAutomatic', { region: nameOf(detected) })
+                : t('settings.regionAutomaticUnknown')}
+            </option>
+            {countries.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <span className="field__hint">{preview}</span>
+        </label>
+      </div>
     </SettingsCard>
   )
 }
@@ -172,6 +247,7 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: str
     return list.includes(value) ? list : [value, ...list]
   }, [zones, query, value])
   const device = deviceTimezone()
+  const { t, rich } = useLocale()
 
   return (
     <div className="tz-picker">
@@ -179,10 +255,10 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: str
         type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search timezones (e.g. Madrid, New York)"
-        aria-label="Search timezones"
+        placeholder={t('settings.timezoneSearch')}
+        aria-label={t('settings.timezoneSearchLabel')}
       />
-      <select value={value} onChange={(e) => onChange(e.target.value)} size={6} aria-label="Timezone">
+      <select value={value} onChange={(e) => onChange(e.target.value)} size={6} aria-label={t('settings.timezone')}>
         {filtered.map((z) => (
           <option key={z} value={z}>
             {z.replace(/_/g, ' ')}
@@ -190,12 +266,10 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: str
         ))}
       </select>
       <div className="tz-picker__row">
-        <span className="hint">
-          Selected: <strong>{value.replace(/_/g, ' ')}</strong>
-        </span>
+        <span className="hint">{rich('settings.timezoneSelected', { zone: value.replace(/_/g, ' ') })}</span>
         {device && device !== value && (
           <button type="button" className="text-btn" onClick={() => onChange(device)}>
-            Use my device timezone ({device.replace(/_/g, ' ')})
+            {t('settings.timezoneUseDevice', { zone: device.replace(/_/g, ' ') })}
           </button>
         )}
       </div>
@@ -211,6 +285,8 @@ function PreferencesSection() {
   const [reminderEnabled, setReminderEnabled] = useState(user.reminder_enabled)
   const [reminderTime, setReminderTime] = useState(user.reminder_time.slice(0, 5))
   const { busy, error, run } = useSubmit()
+  const l = useLocale()
+  const { t } = l
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -223,25 +299,22 @@ function PreferencesSection() {
           reminder_time: reminderTime,
         }),
       )
-    }, 'Preferences saved')
+    }, t('settings.preferencesSaved'))
   }
 
   return (
-    <SettingsCard title="Preferences">
+    <SettingsCard title={t('settings.preferencesTitle')}>
       <form className="form" onSubmit={submit}>
         <div className="field">
-          <span className="field__label">Timezone</span>
-          <span className="field__hint">Decides when your day starts and ends.</span>
+          <span className="field__label">{t('settings.timezone')}</span>
+          <span className="field__hint">{t('settings.timezoneHint')}</span>
           <TimezonePicker value={timezone} onChange={setTimezone} />
         </div>
 
         <div className="field">
-          <span className="field__label">Week starts on</span>
-          <div className="segmented" role="radiogroup" aria-label="Week starts on">
-            {([
-              [0, 'Monday'],
-              [6, 'Sunday'],
-            ] as const).map(([v, label]) => (
+          <span className="field__label">{t('settings.weekStart')}</span>
+          <div className="segmented" role="radiogroup" aria-label={t('settings.weekStart')}>
+            {([0, 6] as const).map((v) => (
               <button
                 key={v}
                 type="button"
@@ -250,32 +323,32 @@ function PreferencesSection() {
                 className={`segmented__opt${weekStartsOn === v ? ' is-active' : ''}`}
                 onClick={() => setWeekStartsOn(v)}
               >
-                {label}
+                {l.capitalize(l.weekday(v, 'long'))}
               </button>
             ))}
           </div>
         </div>
 
         <div className="field">
-          <span className="field__label">Daily reminder</span>
+          <span className="field__label">{t('settings.reminder')}</span>
           <label className="switch-row switch-row--flush">
             <input type="checkbox" checked={reminderEnabled} onChange={(e) => setReminderEnabled(e.target.checked)} />
             <span className="switch" aria-hidden />
-            Remind me every day
+            {t('settings.remindMe')}
           </label>
           {reminderEnabled && (
             <label className="inline-field">
-              <span>at</span>
-              <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} required />
+              <span>{t('settings.reminderAt')}</span>
+              <input type="time" lang={l.locale} value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} required />
             </label>
           )}
-          <span className="field__hint">Reminder emails aren’t sent yet. Your choice is saved for when they are.</span>
+          <span className="field__hint">{t('settings.reminderHint')}</span>
         </div>
 
         {error && <ErrorNotice message={error} />}
         <div className="button-row">
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Save preferences'}
+            {busy ? t('common.saving') : t('settings.savePreferences')}
           </button>
         </div>
       </form>
@@ -291,12 +364,13 @@ function EmailSection() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { busy, error, run } = useSubmit()
+  const { t } = useLocale()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const ok = await run(async () => {
       setUser(await api.changeEmail(email.trim(), password))
-    }, 'Email updated')
+    }, t('settings.emailSaved'))
     if (ok) {
       setEmail('')
       setPassword('')
@@ -304,14 +378,14 @@ function EmailSection() {
   }
 
   return (
-    <SettingsCard title="Email" description={`You log in with ${user.email}.`}>
+    <SettingsCard title={t('settings.emailTitle')} description={t('settings.emailDescription', { email: user.email })}>
       <form className="form" onSubmit={(e) => void submit(e)}>
         <label className="field">
-          <span className="field__label">New email</span>
+          <span className="field__label">{t('settings.newEmail')}</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
         <label className="field">
-          <span className="field__label">Current password</span>
+          <span className="field__label">{t('settings.currentPassword')}</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -323,7 +397,7 @@ function EmailSection() {
         {error && <ErrorNotice message={error} />}
         <div className="button-row">
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Change email'}
+            {busy ? t('common.saving') : t('settings.changeEmail')}
           </button>
         </div>
       </form>
@@ -337,13 +411,14 @@ function PasswordSection() {
   const [confirm, setConfirm] = useState('')
   const [localError, setLocalError] = useState<string | null>(null)
   const { busy, error, run } = useSubmit()
+  const { t } = useLocale()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setLocalError(null)
-    if (next.length < 8) return setLocalError('The new password needs at least 8 characters.')
-    if (next !== confirm) return setLocalError('The new passwords don’t match.')
-    const ok = await run(() => api.changePassword(current, next), 'Password changed. Other devices were signed out.')
+    if (next.length < 8) return setLocalError(t('settings.passwordTooShort'))
+    if (next !== confirm) return setLocalError(t('settings.passwordMismatch'))
+    const ok = await run(() => api.changePassword(current, next), t('settings.passwordSaved'))
     if (ok) {
       setCurrent('')
       setNext('')
@@ -352,10 +427,10 @@ function PasswordSection() {
   }
 
   return (
-    <SettingsCard title="Password" description="Changing it signs you out on every other device.">
+    <SettingsCard title={t('settings.passwordTitle')} description={t('settings.passwordDescription')}>
       <form className="form" onSubmit={(e) => void submit(e)}>
         <label className="field">
-          <span className="field__label">Current password</span>
+          <span className="field__label">{t('settings.currentPassword')}</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -365,7 +440,7 @@ function PasswordSection() {
           />
         </label>
         <label className="field">
-          <span className="field__label">New password</span>
+          <span className="field__label">{t('settings.newPassword')}</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -376,7 +451,7 @@ function PasswordSection() {
           />
         </label>
         <label className="field">
-          <span className="field__label">Repeat new password</span>
+          <span className="field__label">{t('settings.repeatPassword')}</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -388,7 +463,7 @@ function PasswordSection() {
         {(localError ?? error) && <ErrorNotice message={(localError ?? error)!} />}
         <div className="button-row">
           <button type="submit" className="btn btn--primary" disabled={busy}>
-            {busy ? 'Saving…' : 'Change password'}
+            {busy ? t('common.saving') : t('settings.changePassword')}
           </button>
         </div>
       </form>
@@ -399,8 +474,8 @@ function PasswordSection() {
 /* ---------- Sessions ---------- */
 
 /** "Chrome on Windows" from a user-agent string (best effort). */
-function describeUserAgent(ua: string): string {
-  if (!ua) return 'Unknown device'
+function describeUserAgent(ua: string, t: Localizer['t']): string {
+  if (!ua) return t('settings.unknownDevice')
   const browser = /Edg\//.test(ua)
     ? 'Edge'
     : /OPR\//.test(ua)
@@ -423,27 +498,29 @@ function describeUserAgent(ua: string): string {
           : /Linux/.test(ua)
             ? 'Linux'
             : null
-  if (browser && os) return `${browser} on ${os}`
-  return browser ?? os ?? ua.split(/[\s/]/)[0] ?? 'Unknown device'
+  if (browser && os) return t('settings.browserOnOs', { browser, os })
+  return browser ?? os ?? ua.split(/[\s/]/)[0] ?? t('settings.unknownDevice')
 }
 
-function describeLastSeen(iso: string): string {
+function describeLastSeen(iso: string, l: Localizer): string {
   const diff = Date.now() - new Date(iso).getTime()
-  if (diff < 10 * 60_000) return 'Active now'
-  return `Last active ${new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
+  if (diff < 10 * 60_000) return l.t('settings.activeNow')
+  return l.t('settings.lastActive', { date: l.date(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' }) })
 }
 
 function SessionsSection() {
   const toast = useToast()
+  const l = useLocale()
+  const { t, errorMessage } = l
   const [sessions, setSessions] = useState<SessionInfo[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const load = useCallback(async () => {
     try {
       setSessions(await api.sessions())
       setError(null)
     } catch (err) {
-      if (!(err instanceof NetworkError)) setError(errorMessage(err))
+      if (!(err instanceof NetworkError)) setError(err)
     }
   }, [])
 
@@ -454,7 +531,7 @@ function SessionsSection() {
   const revoke = async (s: SessionInfo) => {
     try {
       await api.revokeSession(s.id)
-      toast({ message: 'Device signed out', kind: 'success' })
+      toast({ message: t('settings.signedOut'), kind: 'success' })
       await load()
     } catch (err) {
       toast({ message: errorMessage(err), kind: 'error' })
@@ -464,7 +541,7 @@ function SessionsSection() {
   const revokeOthers = async () => {
     try {
       await api.revokeOtherSessions()
-      toast({ message: 'Signed out everywhere else', kind: 'success' })
+      toast({ message: t('settings.signedOutOthers'), kind: 'success' })
       await load()
     } catch (err) {
       toast({ message: errorMessage(err), kind: 'error' })
@@ -474,27 +551,27 @@ function SessionsSection() {
   const others = sessions?.filter((s) => !s.current).length ?? 0
 
   return (
-    <SettingsCard title="Active sessions" description="Devices where you’re logged in.">
-      {error && <ErrorNotice message={error} onRetry={() => void load()} />}
+    <SettingsCard title={t('settings.sessionsTitle')} description={t('settings.sessionsDescription')}>
+      {error != null && <ErrorNotice message={errorMessage(error)} onRetry={() => void load()} />}
       {sessions === null ? (
-        <p className="hint">Loading sessions…</p>
+        <p className="hint">{t('settings.sessionsLoading')}</p>
       ) : (
         <ul className="session-list">
           {sessions.map((s) => (
             <li key={s.id} className="session-row">
               <div className="session-row__text">
                 <strong>
-                  {describeUserAgent(s.user_agent)}
-                  {s.current && <span className="tag">This device</span>}
+                  {describeUserAgent(s.user_agent, t)}
+                  {s.current && <span className="tag">{t('settings.thisDevice')}</span>}
                 </strong>
-                <span className="hint">{describeLastSeen(s.last_seen_at)}</span>
+                <span className="hint">{describeLastSeen(s.last_seen_at, l)}</span>
                 <span className="hint">
-                  Signed in {new Date(s.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                  {t('settings.signedIn', { date: l.date(new Date(s.created_at), { dateStyle: 'medium' }) })}
                 </span>
               </div>
               {!s.current && (
                 <button type="button" className="btn btn--secondary btn--sm" onClick={() => void revoke(s)}>
-                  Sign out
+                  {t('settings.signOut')}
                 </button>
               )}
             </li>
@@ -504,7 +581,7 @@ function SessionsSection() {
       {others > 0 && (
         <div className="button-row">
           <button type="button" className="btn btn--secondary" onClick={() => void revokeOthers()}>
-            Sign out everywhere else
+            {t('settings.signOutOthers')}
           </button>
         </div>
       )}
@@ -516,6 +593,7 @@ function SessionsSection() {
 
 function ExportButton() {
   const toast = useToast()
+  const { t, errorMessage } = useLocale()
   const [busy, setBusy] = useState(false)
 
   const download = async () => {
@@ -540,7 +618,7 @@ function ExportButton() {
 
   return (
     <button type="button" className="btn btn--secondary" onClick={() => void download()} disabled={busy}>
-      <DownloadIcon size={18} /> {busy ? 'Preparing…' : 'Export my data'}
+      <DownloadIcon size={18} /> {busy ? t('settings.exportBusy') : t('settings.export')}
     </button>
   )
 }
@@ -554,6 +632,7 @@ function DangerZone() {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { t, errorMessage } = useLocale()
 
   const close = () => {
     setOpen(false)
@@ -570,30 +649,27 @@ function DangerZone() {
       await logout().catch(() => undefined)
       navigate('/register', { replace: true })
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 400 ? 'That password isn’t right.' : errorMessage(err))
+      setError(err instanceof ApiError && err.status === 400 ? t('settings.deleteWrongPassword') : errorMessage(err))
       setBusy(false)
     }
   }
 
   return (
     <SettingsCard
-      title="Delete account"
-      description="Removes your habits, history, tasks and photo for good. Export your data first if you want a copy."
+      title={t('settings.deleteTitle')}
+      description={t('settings.deleteDescription')}
       danger
     >
       <div className="button-row">
         <button type="button" className="btn btn--danger" onClick={() => setOpen(true)}>
-          Delete my account
+          {t('settings.deleteButton')}
         </button>
       </div>
-      <Sheet title="Delete your account?" open={open} onClose={close}>
+      <Sheet title={t('settings.deleteConfirmTitle')} open={open} onClose={close}>
         <form className="form" onSubmit={(e) => void submit(e)}>
-          <p>
-            This permanently deletes everything: habits, streaks, points, tasks and your profile. It can’t be undone.
-            You can export your data first.
-          </p>
+          <p>{t('settings.deleteConfirmBody')}</p>
           <label className="field">
-            <span className="field__label">Type your password to confirm</span>
+            <span className="field__label">{t('settings.deletePasswordLabel')}</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -605,10 +681,10 @@ function DangerZone() {
           {error && <ErrorNotice message={error} />}
           <div className="button-row">
             <button type="button" className="btn btn--secondary" onClick={close} disabled={busy}>
-              Cancel
+              {t('common.cancel')}
             </button>
             <button type="submit" className="btn btn--danger" disabled={busy || password.length === 0}>
-              {busy ? 'Deleting…' : 'Delete my account'}
+              {busy ? t('settings.deleteBusy') : t('settings.deleteButton')}
             </button>
           </div>
         </form>

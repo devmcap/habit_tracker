@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { Difficulty } from '../api'
-import { DIFFICULTIES, DIFFICULTY_POINTS, orderedWeekdays, WEEKDAY_LETTER, WEEKDAY_SHORT } from '../dates'
+import { DIFFICULTIES, DIFFICULTY_POINTS, orderedWeekdays } from '../dates'
+import { useLocale, type MessageKey } from '../i18n/LocaleProvider'
 import { AlertIcon, CheckIcon, CloseIcon } from './icons'
 
 /* ---------- Bottom sheet / dialog ---------- */
@@ -16,6 +17,7 @@ export function Sheet({
   onClose: () => void
   children: ReactNode
 }) {
+  const { t } = useLocale()
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
 
@@ -46,7 +48,7 @@ export function Sheet({
           <div className="sheet__grip" aria-hidden />
           <header className="sheet__header">
             <h2 id={titleId}>{title}</h2>
-            <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+            <button type="button" className="icon-btn" aria-label={t('common.close')} onClick={onClose}>
               <CloseIcon />
             </button>
           </header>
@@ -127,7 +129,11 @@ export function DifficultyStrokes({ difficulty }: { difficulty: Difficulty }) {
   )
 }
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
+const DIFFICULTY_LABEL: Record<Difficulty, MessageKey> = {
+  easy: 'difficulty.easy',
+  medium: 'difficulty.medium',
+  hard: 'difficulty.hard',
+}
 
 export function DifficultyPicker({
   value,
@@ -136,8 +142,9 @@ export function DifficultyPicker({
   value: Difficulty
   onChange: (d: Difficulty) => void
 }) {
+  const { t } = useLocale()
   return (
-    <div className="segmented segmented--difficulty" role="radiogroup" aria-label="Difficulty">
+    <div className="segmented segmented--difficulty" role="radiogroup" aria-label={t('difficulty.label')}>
       {DIFFICULTIES.map((d) => (
         <button
           key={d}
@@ -148,8 +155,8 @@ export function DifficultyPicker({
           onClick={() => onChange(d)}
         >
           <DifficultyStrokes difficulty={d} />
-          <span className="segmented__label">{DIFFICULTY_LABEL[d]}</span>
-          <span className="segmented__sub">{DIFFICULTY_POINTS[d]} points</span>
+          <span className="segmented__label">{t(DIFFICULTY_LABEL[d])}</span>
+          <span className="segmented__sub">{t('difficulty.points', { count: DIFFICULTY_POINTS[d] })}</span>
         </button>
       ))}
     </div>
@@ -166,33 +173,34 @@ export function WeekdayPicker({
   /** 0 = Monday first, 6 = Sunday first (display order only; values stay 0 = Monday). */
   weekStartsOn?: number
 }) {
+  const l = useLocale()
   const toggle = (d: number) =>
     onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort((a, b) => a - b))
   return (
     <div className="weekday-picker">
-      <div className="weekday-picker__days" role="group" aria-label="Weekdays">
+      <div className="weekday-picker__days" role="group" aria-label={l.t('weekdays.group')}>
         {orderedWeekdays(weekStartsOn).map((i) => (
           <button
             key={i}
             type="button"
             aria-pressed={value.includes(i)}
-            aria-label={WEEKDAY_SHORT[i]}
+            aria-label={l.weekday(i, 'long')}
             className={`day-toggle${value.includes(i) ? ' is-on' : ''}`}
             onClick={() => toggle(i)}
           >
-            {WEEKDAY_LETTER[i]}
+            {l.weekday(i, 'narrow')}
           </button>
         ))}
       </div>
       <div className="presets">
         <button type="button" className="preset" onClick={() => onChange([0, 1, 2, 3, 4, 5, 6])}>
-          Every day
+          {l.t('weekdays.everyDay')}
         </button>
         <button type="button" className="preset" onClick={() => onChange([0, 1, 2, 3, 4])}>
-          Weekdays
+          {l.t('weekdays.weekdays')}
         </button>
         <button type="button" className="preset" onClick={() => onChange([5, 6])}>
-          Weekends
+          {l.t('weekdays.weekends')}
         </button>
       </div>
     </div>
@@ -203,11 +211,16 @@ export function WeekdayPicker({
 
 /** The week as seven letters: scheduled days inked, the rest faint. */
 export function WeekSchedule({ days, weekStartsOn = 0 }: { days: number[]; weekStartsOn?: number }) {
+  const l = useLocale()
+  const names = orderedWeekdays(weekStartsOn)
+    .filter((d) => days.includes(d))
+    .map((d) => l.weekday(d, 'long'))
+  const list = new Intl.ListFormat(l.locale, { type: 'conjunction' }).format(names)
   return (
-    <span className="week" aria-label={`Scheduled on ${days.map((d) => WEEKDAY_SHORT[d]).join(', ')}`} role="img">
+    <span className="week" aria-label={l.t('weekdays.scheduledOn', { days: list })} role="img">
       {orderedWeekdays(weekStartsOn).map((i) => (
         <span key={i} className={`week__day${days.includes(i) ? ' is-on' : ''}`} aria-hidden>
-          {WEEKDAY_LETTER[i]}
+          {l.weekday(i, 'narrow')}
         </span>
       ))}
     </span>
@@ -215,10 +228,11 @@ export function WeekSchedule({ days, weekStartsOn = 0 }: { days: number[]; weekS
 }
 
 export function DifficultyLabel({ difficulty, points }: { difficulty: Difficulty; points: number }) {
+  const { t } = useLocale()
   return (
     <span className="difficulty">
       <DifficultyStrokes difficulty={difficulty} />
-      {DIFFICULTY_LABEL[difficulty]}, {points} pts
+      {t('difficulty.summary', { difficulty: t(DIFFICULTY_LABEL[difficulty]), points })}
     </span>
   )
 }
@@ -243,13 +257,14 @@ export function EmptyState({
 }
 
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useLocale()
   return (
     <div className="notice" role="alert">
       <AlertIcon size={18} />
       <span className="notice__text">{message}</span>
       {onRetry && (
         <button type="button" className="text-btn" onClick={onRetry}>
-          Retry
+          {t('common.retry')}
         </button>
       )}
     </div>
@@ -257,8 +272,9 @@ export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: (
 }
 
 export function SkeletonList({ rows = 3 }: { rows?: number }) {
+  const { t } = useLocale()
   return (
-    <div className="skeleton-list" aria-busy="true" aria-label="Loading">
+    <div className="skeleton-list" aria-busy="true" aria-label={t('common.loading')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="skeleton-row" style={{ animationDelay: `${i * 140}ms` }}>
           <span className="skeleton skeleton--box" />
@@ -273,13 +289,14 @@ export function SkeletonList({ rows = 3 }: { rows?: number }) {
 }
 
 export function Unavailable({ onRetry }: { onRetry: () => void }) {
+  const { t } = useLocale()
   return (
     <EmptyState
-      title="Couldn’t reach the server"
-      body="Your data is safe. Check your connection, then try again."
+      title={t('unavailable.title')}
+      body={t('unavailable.body')}
       action={
         <button type="button" className="btn btn--secondary" onClick={onRetry}>
-          Try again
+          {t('common.tryAgain')}
         </button>
       }
     />
