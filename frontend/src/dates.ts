@@ -73,6 +73,20 @@ export function describeDueDate(due: ISODate): string {
   })
 }
 
+/** Sentence for a task's due date: "Due today", "Was due yesterday", "Due Dec 9", "No due date". */
+export function dueLabel(due: ISODate | null, overdue: boolean): string {
+  if (!due) return 'No due date'
+  const described = describeDueDate(due)
+  const relative = /^(Today|Tomorrow|Yesterday)$/.test(described) ? described.toLowerCase() : described
+  return overdue ? `Was due ${relative}` : `Due ${relative}`
+}
+
+/** "6-day streak", or a nudge when there is none. */
+export function streakText(count: number): string {
+  if (count <= 0) return 'No streak yet'
+  return count === 1 ? '1-day streak' : `${count}-day streak`
+}
+
 /** Points proposal from the product doc (D4); the API's `points` field is authoritative. */
 export const DIFFICULTY_POINTS: Record<Difficulty, number> = { easy: 5, medium: 10, hard: 20 }
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']

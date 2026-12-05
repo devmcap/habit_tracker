@@ -3,7 +3,7 @@ import { NavLink, Navigate, Outlet, Route, Routes, useLocation } from 'react-rou
 import { api, onConnectivityChange } from './api'
 import { AuthProvider, RequireAuth, useAuth, useMe } from './auth'
 import { Avatar } from './components/Avatar'
-import { AlertIcon, ListIcon, RepeatIcon, SunIcon } from './components/icons'
+import { AlertIcon, ListIcon, RepeatIcon, TallyMark, TodayIcon } from './components/icons'
 import { ToastProvider } from './components/toast'
 import { SkeletonList, Unavailable } from './components/ui'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
@@ -15,7 +15,7 @@ import TodayPage from './pages/TodayPage'
 import { ReloadSignal } from './reload'
 
 const TABS = [
-  { to: '/', label: 'Today', Icon: SunIcon, end: true },
+  { to: '/', label: 'Today', Icon: TodayIcon, end: true },
   { to: '/habits', label: 'Habits', Icon: RepeatIcon, end: false },
   { to: '/tasks', label: 'Tasks', Icon: ListIcon, end: false },
 ] as const
@@ -87,7 +87,7 @@ function AppContent() {
               <strong>Can’t reach the server.</strong>
               <span>Check that the backend is running on port 8000.</span>
             </div>
-            <button type="button" className="offline-banner__btn" onClick={() => void retry()} disabled={checking}>
+            <button type="button" className="btn btn--secondary btn--sm" onClick={() => void retry()} disabled={checking}>
               {checking ? 'Checking…' : 'Retry'}
             </button>
           </div>
@@ -126,14 +126,14 @@ function Shell() {
   return (
     <>
       <nav className="tabbar" aria-label="Main">
-        <div className="tabbar__brand" aria-hidden>
-          <span className="brand-mark" />
+        <p className="wordmark tabbar__brand" aria-hidden>
+          <TallyMark size={26} />
           Streaks
-        </div>
+        </p>
         {TABS.map(({ to, label, Icon, end }) => (
           <NavLink key={to} to={to} end={end} className={({ isActive }) => `tab${isActive ? ' is-active' : ''}`}>
-            <Icon size={22} />
-            <span>{label}</span>
+            <Icon size={24} />
+            <span className="tab__label">{label}</span>
           </NavLink>
         ))}
         <NavLink
@@ -141,8 +141,11 @@ function Shell() {
           className={({ isActive }) => `tab tab--me${isActive || inSettings ? ' is-active' : ''}`}
           aria-label={`Profile: ${user.display_name}`}
         >
-          <Avatar user={user} size={24} />
-          <span>Me</span>
+          <Avatar user={user} size={26} />
+          <span className="tab__label">Me</span>
+          <span className="tab__name" aria-hidden>
+            {user.display_name}
+          </span>
         </NavLink>
       </nav>
 

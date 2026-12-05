@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 import { api, errorMessage, NetworkError, type ActivityDay, type Stats } from '../api'
 import { useAuth, useMe } from '../auth'
 import { Avatar } from '../components/Avatar'
-import { FlameIcon, StarIcon, TrophyIcon } from '../components/icons'
+import { CameraIcon, SettingsIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet, SkeletonList, Unavailable } from '../components/ui'
 import { orderedWeekdays, parseLocalISODate, WEEKDAY_SHORT } from '../dates'
@@ -35,26 +35,19 @@ export default function ProfilePage() {
   const memberSince = new Date(user.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 
   return (
-    <div className="page">
-      <header className="page__head">
-        <div>
-          <span className="eyebrow">Your profile</span>
-          <h1>Me</h1>
+    <div className="page profile">
+      <header className="profile__head">
+        <AvatarEditor />
+        <div className="profile__id">
+          <h1 className="profile__name">{user.display_name}</h1>
+          {user.username && <p className="profile__handle">@{user.username}</p>}
+          {user.bio && <p className="profile__bio">{user.bio}</p>}
+          <p className="profile__since">Member since {memberSince}</p>
         </div>
-        <Link to="/settings" className="btn btn--soft">
-          Settings
+        <Link to="/settings" className="btn btn--secondary profile__settings">
+          <SettingsIcon size={18} /> Settings
         </Link>
       </header>
-
-      <section className="card profile-card">
-        <AvatarEditor />
-        <div className="profile-card__text">
-          <h2 className="profile-card__name">{user.display_name}</h2>
-          {user.username && <p className="muted">@{user.username}</p>}
-          {user.bio && <p className="profile-card__bio">{user.bio}</p>}
-          <p className="muted small">Member since {memberSince}</p>
-        </div>
-      </section>
 
       {error && <ErrorNotice message={error} onRetry={() => void load()} />}
 
@@ -62,35 +55,39 @@ export default function ProfilePage() {
         failed ? <Unavailable onRetry={() => void load()} /> : <SkeletonList rows={3} />
       ) : (
         <>
-          <section className="section">
-            <div className="section__head">
-              <h2>Stats</h2>
+          <section className="block" aria-labelledby="profile-record">
+            <div className="block__head">
+              <h2 id="profile-record">Record</h2>
             </div>
-            <div className="stat-grid">
-              <StatTile icon={<StarIcon size={18} />} value={stats.total_points} label="Total points" tone="gold" />
-              <StatTile
-                icon={<TrophyIcon size={18} />}
-                value={stats.best_streak_ever?.length ?? 0}
-                label={stats.best_streak_ever ? `Best streak · ${stats.best_streak_ever.habit_name}` : 'Best streak'}
-              />
-              <StatTile icon={<FlameIcon size={18} />} value={stats.perfect_days} label="Perfect days" tone="accent" />
-              <StatTile value={stats.total_completions} label="Habit check-ins" />
-              <StatTile
-                value={stats.habits_active}
-                label={stats.habits_archived > 0 ? `Active habits · ${stats.habits_archived} archived` : 'Active habits'}
-              />
-              <StatTile value={stats.tasks_done} label="Tasks done" />
+            <div className="record">
+              <p className="record__lead">
+                <span className="record__lead-value">{stats.total_points.toLocaleString()}</span>
+                <span className="record__lead-label">points earned so far</span>
+              </p>
+              <dl className="ledger">
+                <LedgerRow
+                  label="Best streak"
+                  value={`${stats.best_streak_ever?.length ?? 0} days`}
+                  note={stats.best_streak_ever?.habit_name}
+                />
+                <LedgerRow label="Perfect days" value={stats.perfect_days.toLocaleString()} />
+                <LedgerRow label="Habit check-ins" value={stats.total_completions.toLocaleString()} />
+                <LedgerRow
+                  label="Active habits"
+                  value={stats.habits_active.toLocaleString()}
+                  note={stats.habits_archived > 0 ? `${stats.habits_archived} archived` : undefined}
+                />
+                <LedgerRow label="Tasks done" value={stats.tasks_done.toLocaleString()} />
+              </dl>
             </div>
           </section>
 
-          <section className="section">
-            <div className="section__head">
-              <h2>Activity</h2>
-              <span className="section__meta">Last 12 months</span>
+          <section className="block" aria-labelledby="profile-activity">
+            <div className="block__head">
+              <h2 id="profile-activity">Activity</h2>
+              <span className="block__meta">Last 12 months</span>
             </div>
-            <div className="card heatmap-card">
-              <Heatmap days={stats.activity} weekStartsOn={user.week_starts_on} />
-            </div>
+            <Heatmap days={stats.activity} weekStartsOn={user.week_starts_on} />
           </section>
         </>
       )}
@@ -98,24 +95,14 @@ export default function ProfilePage() {
   )
 }
 
-function StatTile({
-  value,
-  label,
-  icon,
-  tone,
-}: {
-  value: number
-  label: string
-  icon?: ReactNode
-  tone?: 'gold' | 'accent'
-}) {
+function LedgerRow({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
-    <div className={`card stat-tile${tone ? ` stat-tile--${tone}` : ''}`}>
-      <span className="stat-tile__value">
-        {icon}
-        {value.toLocaleString()}
-      </span>
-      <span className="stat-tile__label">{label}</span>
+    <div className="ledger__row">
+      <dt>
+        {label}
+        {note && <span className="ledger__note">{note}</span>}
+      </dt>
+      <dd>{value}</dd>
     </div>
   )
 }
@@ -175,17 +162,22 @@ function AvatarEditor() {
 
   return (
     <div className="avatar-editor">
-      <Avatar user={user} size={96} />
-      <div className="avatar-editor__actions">
-        <button type="button" className="btn btn--soft btn--sm" onClick={() => inputRef.current?.click()}>
-          {user.avatar_url ? 'Change photo' : 'Add photo'}
+      <button
+        type="button"
+        className="avatar-editor__pick"
+        onClick={() => inputRef.current?.click()}
+        aria-label={user.avatar_url ? 'Change profile photo' : 'Add profile photo'}
+      >
+        <Avatar user={user} size={88} />
+        <span className="avatar-editor__badge" aria-hidden>
+          <CameraIcon size={16} />
+        </span>
+      </button>
+      {user.avatar_url && (
+        <button type="button" className="text-btn avatar-editor__remove" onClick={() => void remove()}>
+          Remove photo
         </button>
-        {user.avatar_url && (
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void remove()}>
-            Remove
-          </button>
-        )}
-      </div>
+      )}
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => void pick(e)} />
 
       <Sheet title="New profile photo" open={pending !== null} onClose={() => setPending(null)}>
@@ -193,11 +185,11 @@ function AvatarEditor() {
           <div className="form">
             <div className="avatar-preview">
               <Avatar user={user} size={160} src={pending.url} />
-              <p className="muted small">Cropped to a square and resized to 256 px.</p>
+              <p className="hint">Cropped to a square and resized to 256 px.</p>
             </div>
             {error && <ErrorNotice message={error} />}
             <div className="button-row">
-              <button type="button" className="btn btn--soft" onClick={() => inputRef.current?.click()} disabled={busy}>
+              <button type="button" className="btn btn--secondary" onClick={() => inputRef.current?.click()} disabled={busy}>
                 Choose another
               </button>
               <button type="button" className="btn btn--primary" onClick={() => void save()} disabled={busy}>
@@ -235,6 +227,12 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
   const leading = (apiWeekdayOfFirst - weekStartsOn + 7) % 7
   const active = days.filter((d) => d.count > 0).length
   const rowLabels = orderedWeekdays(weekStartsOn).map((d, i) => (i % 2 === 1 ? WEEKDAY_SHORT[d] : ''))
+  // Month names above the column holding each month's first day.
+  const months = days.flatMap((d, i) => {
+    const date = parseLocalISODate(d.date)
+    if (date.getDate() !== 1) return []
+    return [{ col: Math.floor((leading + i) / 7), label: date.toLocaleDateString(undefined, { month: 'short' }) }]
+  })
 
   return (
     <div className="heatmap">
@@ -245,6 +243,13 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
           ))}
         </div>
         <div className="heatmap__scroll" ref={scrollRef}>
+          <div className="heatmap__months" aria-hidden>
+            {months.map((m) => (
+              <span key={m.col} style={{ ['--col' as string]: m.col }}>
+                {m.label}
+              </span>
+            ))}
+          </div>
           <div className="heatmap__grid" role="img" aria-label={`Activity on ${active} of the last ${days.length} days`}>
             {Array.from({ length: leading }, (_, i) => (
               <span key={`pad-${i}`} className="heatmap__cell is-pad" />
@@ -259,15 +264,17 @@ function Heatmap({ days, weekStartsOn }: { days: ActivityDay[]; weekStartsOn: nu
                 <span
                   key={d.date}
                   className={`heatmap__cell lvl-${level(d.count, max)}`}
-                  title={`${d.count === 0 ? 'Nothing' : `${d.count} done`} · ${label}`}
+                  title={`${d.count === 0 ? 'Nothing done' : `${d.count} done`} on ${label}`}
                 />
               )
             })}
           </div>
         </div>
       </div>
-      <div className="heatmap__legend muted small">
-        <span>{active} active days</span>
+      <div className="heatmap__legend">
+        <span>
+          <strong>{active}</strong> active days
+        </span>
         <span className="heatmap__scale" aria-hidden>
           Less
           {[0, 1, 2, 3, 4].map((l) => (

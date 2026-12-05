@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, errorMessage, NetworkError, type Task, type Today, type TodayHabit } from '../api'
-import { CheckIcon, PlusIcon, StarIcon, TrophyIcon, UndoIcon } from '../components/icons'
+import { PlusIcon, TallyMark, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
-import { EmptyState, ErrorNotice, SkeletonList, Streak, Unavailable } from '../components/ui'
+import { CheckBox, EmptyState, ErrorNotice, SkeletonList, Tally, Unavailable } from '../components/ui'
 import {
   addDays,
   apiWeekday,
-  describeDueDate,
+  dueLabel,
   formatLongDate,
   parseLocalISODate,
+  streakText,
   todayISO,
   toLocalISODate,
 } from '../dates'
@@ -137,7 +138,7 @@ export default function TodayPage() {
       try {
         await api.completeHabit(habit.id, yesterday)
         toast({
-          message: `“${habit.name}” saved for yesterday · +${habit.points}`,
+          message: `“${habit.name}” marked done for yesterday, +${habit.points} points`,
           kind: 'success',
           action: {
             label: 'Undo',
@@ -164,7 +165,7 @@ export default function TodayPage() {
       try {
         const updated = await api.updateTask(task.id, { done: true })
         setCompletedHere((list) => [{ ...updated, done: true }, ...list.filter((t) => t.id !== task.id)])
-        toast({ message: `Nice! +${updated.points} points`, kind: 'success' })
+        toast({ message: `Done, +${updated.points} points`, kind: 'success' })
         await load({ silent: true })
       } catch (err) {
         if (!(err instanceof NetworkError)) toast({ message: errorMessage(err), kind: 'error' })
@@ -217,44 +218,68 @@ export default function TodayPage() {
   const habitsDone = habits.filter((h) => h.done_today).length
   const totalItems = habits.length + pendingTasks.length + doneTasks.length
   const doneItems = habitsDone + doneTasks.length
-  const progress = totalItems === 0 ? 0 : doneItems / totalItems
+  const left = totalItems - doneItems
+  const perfect = data?.perfect_day ?? false
 
   return (
     <div className="page today">
-      {celebrate && <Celebration />}
+      {celebrate && <PerfectDayBanner />}
 
-      <header className="today__hero">
-        <div className="today__date">
-          <span className="eyebrow">{rest}</span>
-          <h1>{weekday}</h1>
-        </div>
-        <ProgressRing value={progress} done={doneItems} total={totalItems} perfect={data?.perfect_day ?? false} />
+      <header className="today__head">
+        <h1 className="today__weekday">{weekday}</h1>
+        <p className="today__date">{rest}</p>
       </header>
 
-      <div className="stats">
-        <div className="stat stat--points">
-          <StarIcon size={18} />
-          <span className="stat__value" key={data?.total_points}>
-            {data ? data.total_points.toLocaleString() : '—'}
-          </span>
-          <span className="stat__label">points</span>
+      <section className={`daycount${perfect ? ' is-perfect' : ''}`} aria-label="Today’s progress">
+        <div className="daycount__tally">
+          {data && totalItems > 0 ? (
+            <Tally done={doneItems} total={totalItems} height={44} />
+          ) : (
+            <span className="daycount__none">{data ? 'Nothing scheduled' : ' '}</span>
+          )}
         </div>
-        <div className={`stat stat--perfect${data?.perfect_day ? ' is-on' : ''}`}>
-          <TrophyIcon size={18} />
-          <span className="stat__label">
-            {data?.perfect_day ? 'Perfect day!' : totalItems > 0 ? `${totalItems - doneItems} to perfect day` : 'Perfect day'}
-          </span>
+        <div className="daycount__text">
+          <p className="daycount__main">
+            {data ? (
+              totalItems === 0 ? (
+                'A free day'
+              ) : (
+                <>
+                  <strong>{doneItems}</strong> of {totalItems} done
+                </>
+              )
+            ) : (
+              ' '
+            )}
+          </p>
+          <p className="daycount__sub">
+            {!data ? (
+              ' '
+            ) : perfect ? (
+              <mark className="highlight">Perfect day, bonus earned</mark>
+            ) : left > 0 ? (
+              `${left} more for a perfect day`
+            ) : (
+              'Perfect day'
+            )}
+          </p>
         </div>
-      </div>
+        <p className="daycount__points">
+          <span className="daycount__points-value" key={data?.total_points}>
+            {data ? data.total_points.toLocaleString() : '–'}
+          </span>
+          <span className="daycount__points-label">points</span>
+        </p>
+      </section>
 
       {error && <ErrorNotice message={error} onRetry={() => void load()} />}
 
-      <section className="section">
-        <div className="section__head">
-          <h2>Habits</h2>
+      <section className="block" aria-labelledby="today-habits">
+        <div className="block__head">
+          <h2 id="today-habits">Habits</h2>
           {habits.length > 0 && (
-            <span className="section__meta">
-              {habitsDone}/{habits.length} done
+            <span className="block__meta">
+              {habitsDone} of {habits.length}
             </span>
           )}
         </div>
@@ -265,39 +290,42 @@ export default function TodayPage() {
           <Unavailable onRetry={() => void load()} />
         ) : habits.length === 0 ? (
           <EmptyState
-            title="No habits for today"
-            body="Habits you schedule for this weekday show up here."
+            title="No habits scheduled today"
+            body="Habits you plan for this weekday show up here."
             action={
-              <Link className="btn btn--soft" to="/habits">
+              <Link className="btn btn--secondary" to="/habits">
                 <PlusIcon size={18} /> Create a habit
               </Link>
             }
           />
         ) : (
-          <ul className="habit-list">
+          <ul className="rows">
             {habits.map((h) => {
               const createdOn = h.created_at.slice(0, 10)
               const canMarkYesterday =
                 !h.done_yesterday && h.weekdays.includes(yesterdayWeekday) && createdOn <= yesterdayISO
               return (
-                <li key={h.id} className={`habit-card${h.done_today ? ' is-done' : ''}${justDone.has(h.id) ? ' just-done' : ''}`}>
+                <li
+                  key={h.id}
+                  className={`row habit-row${h.done_today ? ' is-done' : ''}${justDone.has(h.id) ? ' just-done' : ''}`}
+                >
                   <button
                     type="button"
-                    className="habit-card__main"
+                    className="row__toggle"
                     aria-pressed={h.done_today}
                     onClick={() => void toggleHabit(h)}
                     disabled={busy.has(`h${h.id}`)}
                   >
-                    <span className="check" aria-hidden>
-                      <CheckIcon size={18} />
-                    </span>
-                    <span className="habit-card__text">
-                      <span className="habit-card__name">{h.name}</span>
-                      <span className="habit-card__meta">
-                        <Streak count={h.current_streak} />
-                        <span className={`pts diff-${h.difficulty}`}>+{h.points}</span>
+                    <CheckBox shape="round" />
+                    <span className="row__text">
+                      <span className="row__name">{h.name}</span>
+                      <span className="row__meta">
+                        <span className={h.current_streak > 0 ? 'streak is-on' : 'streak'}>
+                          {streakText(h.current_streak)}
+                        </span>
                       </span>
                     </span>
+                    <span className="row__points">+{h.points}</span>
                     <span className="float-points" aria-hidden>
                       +{h.points}
                     </span>
@@ -305,11 +333,11 @@ export default function TodayPage() {
                   {canMarkYesterday && (
                     <button
                       type="button"
-                      className="habit-card__yesterday"
+                      className="text-btn row__yesterday"
                       onClick={() => void markYesterday(h)}
                       disabled={busy.has(`y${h.id}`)}
                     >
-                      <UndoIcon size={14} /> Forgot yesterday? Mark it done
+                      <UndoIcon size={16} /> Did it yesterday? Mark it done
                     </button>
                   )}
                 </li>
@@ -319,10 +347,10 @@ export default function TodayPage() {
         )}
       </section>
 
-      <section className="section">
-        <div className="section__head">
-          <h2>Tasks</h2>
-          {pendingTasks.length > 0 && <span className="section__meta">{pendingTasks.length} pending</span>}
+      <section className="block" aria-labelledby="today-tasks">
+        <div className="block__head">
+          <h2 id="today-tasks">Tasks</h2>
+          {pendingTasks.length > 0 && <span className="block__meta">{pendingTasks.length} to do</span>}
         </div>
 
         <form className="quick-add" onSubmit={addTask}>
@@ -330,7 +358,7 @@ export default function TodayPage() {
             type="text"
             value={newTask}
             onChange={(e) => setNewTask(e.target.value)}
-            placeholder="Add a task for today…"
+            placeholder="Add a task for today"
             aria-label="New task for today"
             maxLength={200}
           />
@@ -342,9 +370,9 @@ export default function TodayPage() {
         {loading && !data ? (
           <SkeletonList rows={2} />
         ) : !data ? null : pendingTasks.length === 0 && doneTasks.length === 0 ? (
-          <EmptyState art="✨" title="Nothing pending" body="Enjoy the free time — or add a task above." />
+          <p className="quiet-note">No tasks for today. Add one above if something comes up.</p>
         ) : (
-          <ul className="task-list">
+          <ul className="rows">
             {pendingTasks.map((t) => (
               <TaskRow key={t.id} task={t} busy={busy.has(`t${t.id}`)} onToggle={() => void completeTask(t)} />
             ))}
@@ -359,90 +387,41 @@ export default function TodayPage() {
 }
 
 function TaskRow({ task, busy, onToggle }: { task: Task; busy: boolean; onToggle: () => void }) {
+  const overdue = task.overdue && !task.done
   return (
-    <li className={`task-row${task.done ? ' is-done' : ''}${task.overdue && !task.done ? ' is-overdue' : ''}`}>
+    <li className={`row task-row${task.done ? ' is-done' : ''}${overdue ? ' is-overdue' : ''}`}>
       <button
         type="button"
-        className="task-row__check"
+        className="row__toggle"
         role="checkbox"
         aria-checked={task.done}
         aria-label={task.done ? `Mark “${task.name}” as not done` : `Complete “${task.name}”`}
         onClick={onToggle}
         disabled={busy}
       >
-        <span className="check check--sm" aria-hidden>
-          <CheckIcon size={14} />
+        <CheckBox shape="square" />
+        <span className="row__text">
+          <span className="row__name">
+            <span className="strike">{task.name}</span>
+          </span>
+          <span className="row__meta">
+            <span className={overdue ? 'due is-overdue' : 'due'}>{dueLabel(task.due_date, overdue)}</span>
+          </span>
         </span>
+        <span className="row__points">+{task.points}</span>
       </button>
-      <span className="task-row__text">
-        <span className="task-row__name">{task.name}</span>
-        <span className="task-row__meta">
-          {task.overdue && !task.done ? (
-            <span className="tag tag--overdue">Overdue · {task.due_date ? describeDueDate(task.due_date) : ''}</span>
-          ) : task.due_date ? (
-            <span className="tag">{describeDueDate(task.due_date)}</span>
-          ) : (
-            <span className="tag tag--muted">No date</span>
-          )}
-          <span className={`pts diff-${task.difficulty}`}>+{task.points}</span>
-        </span>
-      </span>
     </li>
   )
 }
 
-function ProgressRing({ value, done, total, perfect }: { value: number; done: number; total: number; perfect: boolean }) {
-  const r = 28
-  const c = 2 * Math.PI * r
+/** Shown for a moment when the last item of the day is checked off. */
+function PerfectDayBanner() {
   return (
-    <div className={`ring${perfect ? ' is-perfect' : ''}`} aria-label={`${done} of ${total} done today`} role="img">
-      <svg viewBox="0 0 72 72" width="72" height="72">
-        <circle className="ring__track" cx="36" cy="36" r={r} />
-        <circle
-          className="ring__fill"
-          cx="36"
-          cy="36"
-          r={r}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - value)}
-          transform="rotate(-90 36 36)"
-        />
-      </svg>
-      <span className="ring__label">
-        {perfect ? (
-          <TrophyIcon size={22} />
-        ) : (
-          <>
-            <strong>{done}</strong>
-            <small>/{total}</small>
-          </>
-        )}
+    <div className="perfect-banner" aria-hidden>
+      <TallyMark size={22} />
+      <span>
+        <strong>Perfect day.</strong> Everything done, bonus points added.
       </span>
-    </div>
-  )
-}
-
-function Celebration() {
-  const pieces = Array.from({ length: 28 }, (_, i) => i)
-  return (
-    <div className="celebrate" aria-hidden>
-      <div className="celebrate__card">
-        <TrophyIcon size={36} />
-        <strong>Perfect day!</strong>
-        <span>Everything done. Bonus earned.</span>
-      </div>
-      {pieces.map((i) => (
-        <span
-          key={i}
-          className="confetti"
-          style={{
-            left: `${(i * 37) % 100}%`,
-            animationDelay: `${(i % 7) * 70}ms`,
-            ['--hue' as string]: `${(i * 47) % 360}`,
-            ['--drift' as string]: `${((i * 53) % 120) - 60}px`,
-          }}
-        />
-      ))}
     </div>
   )
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { Link, useNavigate } from 'react-router'
 import { api, ApiError, errorMessage, NetworkError, type SessionInfo, type WeekStart } from '../api'
 import { useAuth, useMe } from '../auth'
+import { ChevronLeftIcon, DownloadIcon, LogoutIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import { ErrorNotice, Sheet } from '../components/ui'
 
@@ -13,8 +14,8 @@ export default function SettingsPage() {
     <div className="page settings">
       <header className="page__head">
         <div>
-          <Link to="/me" className="eyebrow eyebrow--link">
-            ← Profile
+          <Link to="/me" className="back-link">
+            <ChevronLeftIcon size={18} /> Profile
           </Link>
           <h1>Settings</h1>
         </div>
@@ -26,17 +27,17 @@ export default function SettingsPage() {
       <PasswordSection />
       <SessionsSection />
 
-      <SettingsCard title="Your data" description="Download everything you’ve stored here as a JSON file.">
+      <SettingsCard title="Your data" description="Download your habits, history, tasks and profile as a JSON file.">
         <ExportButton />
       </SettingsCard>
 
       <SettingsCard title="Log out" description="End your session on this device.">
         <button
           type="button"
-          className="btn btn--soft"
+          className="btn btn--secondary"
           onClick={() => void logout().then(() => navigate('/login', { replace: true }))}
         >
-          Log out
+          <LogoutIcon size={18} /> Log out
         </button>
       </SettingsCard>
 
@@ -57,10 +58,12 @@ function SettingsCard({
   danger?: boolean
 }) {
   return (
-    <section className={`card settings-card${danger ? ' settings-card--danger' : ''}`}>
-      <h2>{title}</h2>
-      {description && <p className="muted small">{description}</p>}
-      {children}
+    <section className={`settings-group${danger ? ' settings-group--danger' : ''}`}>
+      <div className="settings-group__intro">
+        <h2>{title}</h2>
+        {description && <p className="hint">{description}</p>}
+      </div>
+      <div className="settings-group__body">{children}</div>
     </section>
   )
 }
@@ -187,11 +190,11 @@ function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: str
         ))}
       </select>
       <div className="tz-picker__row">
-        <span className="muted small">
+        <span className="hint">
           Selected: <strong>{value.replace(/_/g, ' ')}</strong>
         </span>
         {device && device !== value && (
-          <button type="button" className="chip-btn" onClick={() => onChange(device)}>
+          <button type="button" className="text-btn" onClick={() => onChange(device)}>
             Use my device timezone ({device.replace(/_/g, ' ')})
           </button>
         )}
@@ -234,7 +237,7 @@ function PreferencesSection() {
 
         <div className="field">
           <span className="field__label">Week starts on</span>
-          <div className="segmented segmented--filter" role="radiogroup" aria-label="Week starts on">
+          <div className="segmented" role="radiogroup" aria-label="Week starts on">
             {([
               [0, 'Monday'],
               [6, 'Sunday'],
@@ -261,12 +264,12 @@ function PreferencesSection() {
             Remind me every day
           </label>
           {reminderEnabled && (
-            <label className="date-row">
-              <span className="muted small">at</span>
+            <label className="inline-field">
+              <span>at</span>
               <input type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} required />
             </label>
           )}
-          <span className="field__hint">Reminder emails are coming soon; we’ll remember your choice.</span>
+          <span className="field__hint">Reminder emails aren’t sent yet. Your choice is saved for when they are.</span>
         </div>
 
         {error && <ErrorNotice message={error} />}
@@ -474,7 +477,7 @@ function SessionsSection() {
     <SettingsCard title="Active sessions" description="Devices where you’re logged in.">
       {error && <ErrorNotice message={error} onRetry={() => void load()} />}
       {sessions === null ? (
-        <p className="muted small">Loading…</p>
+        <p className="hint">Loading sessions…</p>
       ) : (
         <ul className="session-list">
           {sessions.map((s) => (
@@ -484,13 +487,13 @@ function SessionsSection() {
                   {describeUserAgent(s.user_agent)}
                   {s.current && <span className="tag">This device</span>}
                 </strong>
-                <span className="muted small">
-                  {describeLastSeen(s.last_seen_at)} · signed in{' '}
-                  {new Date(s.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                <span className="hint">{describeLastSeen(s.last_seen_at)}</span>
+                <span className="hint">
+                  Signed in {new Date(s.created_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
                 </span>
               </div>
               {!s.current && (
-                <button type="button" className="btn btn--soft btn--sm" onClick={() => void revoke(s)}>
+                <button type="button" className="btn btn--secondary btn--sm" onClick={() => void revoke(s)}>
                   Sign out
                 </button>
               )}
@@ -500,7 +503,7 @@ function SessionsSection() {
       )}
       {others > 0 && (
         <div className="button-row">
-          <button type="button" className="btn btn--soft" onClick={() => void revokeOthers()}>
+          <button type="button" className="btn btn--secondary" onClick={() => void revokeOthers()}>
             Sign out everywhere else
           </button>
         </div>
@@ -536,8 +539,8 @@ function ExportButton() {
   }
 
   return (
-    <button type="button" className="btn btn--soft" onClick={() => void download()} disabled={busy}>
-      {busy ? 'Preparing…' : 'Export my data'}
+    <button type="button" className="btn btn--secondary" onClick={() => void download()} disabled={busy}>
+      <DownloadIcon size={18} /> {busy ? 'Preparing…' : 'Export my data'}
     </button>
   )
 }
@@ -574,11 +577,11 @@ function DangerZone() {
 
   return (
     <SettingsCard
-      title="Danger zone"
-      description="Deleting your account removes your habits, history, tasks and photo for good."
+      title="Delete account"
+      description="Removes your habits, history, tasks and photo for good. Export your data first if you want a copy."
       danger
     >
-      <div className="button-row button-row--start">
+      <div className="button-row">
         <button type="button" className="btn btn--danger" onClick={() => setOpen(true)}>
           Delete my account
         </button>
@@ -601,11 +604,11 @@ function DangerZone() {
           </label>
           {error && <ErrorNotice message={error} />}
           <div className="button-row">
-            <button type="button" className="btn btn--soft" onClick={close} disabled={busy}>
+            <button type="button" className="btn btn--secondary" onClick={close} disabled={busy}>
               Cancel
             </button>
             <button type="submit" className="btn btn--danger" disabled={busy || password.length === 0}>
-              {busy ? 'Deleting…' : 'Delete forever'}
+              {busy ? 'Deleting…' : 'Delete my account'}
             </button>
           </div>
         </form>

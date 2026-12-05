@@ -53,7 +53,7 @@ src/
   components/
     ui.tsx            Sheet (dialog), pickers, badges, empty/loading states
     toast.tsx         Toast notifications (with Undo actions)
-    icons.tsx         Inline SVG icons
+    icons.tsx         Inline SVG icon set (one stroke style) + tally brand mark
     Avatar.tsx        User picture or initials
   pages/
     TodayPage.tsx     Today's habits + pending tasks, points, perfect day
@@ -63,5 +63,11 @@ src/
     ProfilePage.tsx   Avatar editor, profile, stats, 365-day activity heatmap
     SettingsPage.tsx  Profile fields, timezone, week start, reminder, email/password,
                       sessions, export, log out, delete account
-  index.css           All styles (CSS variables, light + dark themes)
+  index.css           Imports the style layers below, in order
+  styles/
+    tokens.css        Colour (light + dark), type, spacing, radius, motion tokens
+    base.css          Element defaults, focus ring, reduced motion
+    layout.css        App frame, bottom tabs (phone) / sidebar (desktop)
+    components.css    Buttons, rows, check boxes, tally, forms, sheet, toast...
+    pages.css         Page-specific styles (Today, Habits, Tasks, auth, Profile, Settings)
 ```

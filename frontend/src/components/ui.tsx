@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { Difficulty } from '../api'
 import { DIFFICULTIES, DIFFICULTY_POINTS, orderedWeekdays, WEEKDAY_LETTER, WEEKDAY_SHORT } from '../dates'
-import { AlertIcon, CloseIcon, FlameIcon } from './icons'
+import { AlertIcon, CheckIcon, CloseIcon } from './icons'
 
 /* ---------- Bottom sheet / dialog ---------- */
 
@@ -57,7 +57,77 @@ export function Sheet({
   )
 }
 
+/* ---------- Tally: the app's signature mark ---------- */
+
+/** Small deterministic wobble so strokes look drawn by hand, not stamped. */
+function wobble(i: number, amount: number): number {
+  return (((i * 37 + 11) % 7) / 6 - 0.5) * amount
+}
+
+/**
+ * Tally marks in groups of five (four strokes, the fifth crossing them).
+ * `done` strokes are inked; the rest are faint pencil guides waiting to be inked.
+ */
+export function Tally({ done, total, height = 30 }: { done: number; total: number; height?: number }) {
+  if (total <= 0) return null
+  const step = 7
+  const groupGap = 10
+  const groups = Math.ceil(total / 5)
+  const width = groups * (3 * step + groupGap) - groupGap + 8
+  const strokes = Array.from({ length: total }, (_, i) => {
+    const g = Math.floor(i / 5)
+    const k = i % 5
+    const gx = 4 + g * (3 * step + groupGap)
+    if (k === 4) {
+      // Cross-stroke over the four verticals.
+      return `M${gx - 3} ${21 + wobble(i, 2)}L${gx + 3 * step + 3} ${8 + wobble(i + 3, 2)}`
+    }
+    const x = gx + k * step
+    return `M${x + wobble(i, 1.4)} ${4 + wobble(i + 1, 1.5)}L${x + wobble(i + 2, 1.4)} ${26 + wobble(i + 4, 1.5)}`
+  })
+  return (
+    <svg
+      className="tally"
+      viewBox={`0 0 ${width} 30`}
+      width={(width * height) / 30}
+      height={height}
+      aria-hidden
+      focusable={false}
+    >
+      {strokes.map((d, i) => (
+        <g key={i}>
+          <path className="tally__guide" d={d} />
+          <path className={`tally__ink${i < done ? ' is-inked' : ''}`} d={d} pathLength={1} />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/** The visual check box used inside toggle buttons. Round for habits, square for tasks. */
+export function CheckBox({ shape = 'round' }: { shape?: 'round' | 'square' }) {
+  return (
+    <span className={`checkbox checkbox--${shape}`} aria-hidden>
+      <CheckIcon size={shape === 'round' ? 18 : 16} />
+    </span>
+  )
+}
+
 /* ---------- Pickers ---------- */
+
+/** Difficulty drawn as 1–3 strokes, echoing the tally. */
+export function DifficultyStrokes({ difficulty }: { difficulty: Difficulty }) {
+  const n = DIFFICULTIES.indexOf(difficulty) + 1
+  return (
+    <svg className="strokes" viewBox="0 0 16 14" width="16" height="14" aria-hidden focusable={false}>
+      {[0, 1, 2].map((i) => (
+        <path key={i} className={i < n ? 'is-on' : undefined} d={`M${3 + i * 5} 2v10`} />
+      ))}
+    </svg>
+  )
+}
+
+const DIFFICULTY_LABEL: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
 
 export function DifficultyPicker({
   value,
@@ -74,11 +144,12 @@ export function DifficultyPicker({
           type="button"
           role="radio"
           aria-checked={value === d}
-          className={`segmented__opt diff-${d}${value === d ? ' is-active' : ''}`}
+          className={`segmented__opt${value === d ? ' is-active' : ''}`}
           onClick={() => onChange(d)}
         >
-          <span className="segmented__label">{d}</span>
-          <span className="segmented__sub">+{DIFFICULTY_POINTS[d]} pts</span>
+          <DifficultyStrokes difficulty={d} />
+          <span className="segmented__label">{DIFFICULTY_LABEL[d]}</span>
+          <span className="segmented__sub">{DIFFICULTY_POINTS[d]} points</span>
         </button>
       ))}
     </div>
@@ -113,14 +184,14 @@ export function WeekdayPicker({
           </button>
         ))}
       </div>
-      <div className="weekday-picker__presets">
-        <button type="button" className="chip-btn" onClick={() => onChange([0, 1, 2, 3, 4, 5, 6])}>
+      <div className="presets">
+        <button type="button" className="preset" onClick={() => onChange([0, 1, 2, 3, 4, 5, 6])}>
           Every day
         </button>
-        <button type="button" className="chip-btn" onClick={() => onChange([0, 1, 2, 3, 4])}>
+        <button type="button" className="preset" onClick={() => onChange([0, 1, 2, 3, 4])}>
           Weekdays
         </button>
-        <button type="button" className="chip-btn" onClick={() => onChange([5, 6])}>
+        <button type="button" className="preset" onClick={() => onChange([5, 6])}>
           Weekends
         </button>
       </div>
@@ -130,33 +201,24 @@ export function WeekdayPicker({
 
 /* ---------- Small display pieces ---------- */
 
-export function WeekdayChips({ days }: { days: number[] }) {
+/** The week as seven letters: scheduled days inked, the rest faint. */
+export function WeekSchedule({ days, weekStartsOn = 0 }: { days: number[]; weekStartsOn?: number }) {
   return (
-    <span className="weekday-chips" aria-label={days.map((d) => WEEKDAY_SHORT[d]).join(', ')}>
-      {WEEKDAY_LETTER.map((l, i) => (
-        <span key={i} className={`weekday-chip${days.includes(i) ? ' is-on' : ''}`} aria-hidden>
-          {l}
+    <span className="week" aria-label={`Scheduled on ${days.map((d) => WEEKDAY_SHORT[d]).join(', ')}`} role="img">
+      {orderedWeekdays(weekStartsOn).map((i) => (
+        <span key={i} className={`week__day${days.includes(i) ? ' is-on' : ''}`} aria-hidden>
+          {WEEKDAY_LETTER[i]}
         </span>
       ))}
     </span>
   )
 }
 
-export function DifficultyBadge({ difficulty, points }: { difficulty: Difficulty; points?: number }) {
+export function DifficultyLabel({ difficulty, points }: { difficulty: Difficulty; points: number }) {
   return (
-    <span className={`badge diff-${difficulty}`}>
-      {difficulty}
-      {points !== undefined && <span className="badge__pts">+{points}</span>}
-    </span>
-  )
-}
-
-export function Streak({ count, best }: { count: number; best?: number }) {
-  return (
-    <span className={`streak${count > 0 ? ' is-lit' : ''}`} title={`Current streak: ${count}`}>
-      <FlameIcon size={16} />
-      <span className="streak__count">{count}</span>
-      {best !== undefined && <span className="streak__best">best {best}</span>}
+    <span className="difficulty">
+      <DifficultyStrokes difficulty={difficulty} />
+      {DIFFICULTY_LABEL[difficulty]}, {points} pts
     </span>
   )
 }
@@ -165,32 +227,28 @@ export function EmptyState({
   title,
   body,
   action,
-  art = '🌱',
 }: {
   title: string
   body?: string
   action?: ReactNode
-  art?: string
 }) {
   return (
     <div className="empty">
-      <div className="empty__art" aria-hidden>
-        {art}
-      </div>
+      <Tally done={0} total={5} height={24} />
       <p className="empty__title">{title}</p>
       {body && <p className="empty__body">{body}</p>}
-      {action}
+      {action && <div className="empty__action">{action}</div>}
     </div>
   )
 }
 
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="notice notice--error" role="alert">
+    <div className="notice" role="alert">
       <AlertIcon size={18} />
-      <span>{message}</span>
+      <span className="notice__text">{message}</span>
       {onRetry && (
-        <button type="button" className="notice__btn" onClick={onRetry}>
+        <button type="button" className="text-btn" onClick={onRetry}>
           Retry
         </button>
       )}
@@ -202,7 +260,13 @@ export function SkeletonList({ rows = 3 }: { rows?: number }) {
   return (
     <div className="skeleton-list" aria-busy="true" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="skeleton" style={{ animationDelay: `${i * 120}ms` }} />
+        <div key={i} className="skeleton-row" style={{ animationDelay: `${i * 140}ms` }}>
+          <span className="skeleton skeleton--box" />
+          <span className="skeleton-row__lines">
+            <span className="skeleton" style={{ width: `${62 - ((i * 17) % 30)}%` }} />
+            <span className="skeleton skeleton--short" />
+          </span>
+        </div>
       ))}
     </div>
   )
@@ -211,11 +275,10 @@ export function SkeletonList({ rows = 3 }: { rows?: number }) {
 export function Unavailable({ onRetry }: { onRetry: () => void }) {
   return (
     <EmptyState
-      art="🔌"
-      title="Couldn’t load this right now"
-      body="Your data is safe — we just can’t reach the server."
+      title="Couldn’t reach the server"
+      body="Your data is safe. Check your connection, then try again."
       action={
-        <button type="button" className="btn btn--soft" onClick={onRetry}>
+        <button type="button" className="btn btn--secondary" onClick={onRetry}>
           Try again
         </button>
       }

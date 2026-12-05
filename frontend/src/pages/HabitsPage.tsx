@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, errorMessage, NetworkError, type Difficulty, type Habit } from '../api'
-import { ArchiveIcon, EditIcon, FlameIcon, PlusIcon, TrophyIcon, UndoIcon } from '../components/icons'
+import { ArchiveIcon, EditIcon, PlusIcon, UndoIcon } from '../components/icons'
 import { useToast } from '../components/toast'
 import {
-  DifficultyBadge,
+  DifficultyLabel,
   DifficultyPicker,
   EmptyState,
   ErrorNotice,
   Sheet,
   SkeletonList,
   Unavailable,
-  WeekdayChips,
+  WeekSchedule,
   WeekdayPicker,
 } from '../components/ui'
 import { useMe } from '../auth'
@@ -27,6 +27,7 @@ export default function HabitsPage() {
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState<Editing>(null)
+  const { week_starts_on: weekStartsOn } = useMe()
 
   const load = useCallback(async () => {
     try {
@@ -70,11 +71,15 @@ export default function HabitsPage() {
     <div className="page">
       <header className="page__head">
         <div>
-          <span className="eyebrow">Build the routine</span>
           <h1>Habits</h1>
+          <p className="page__lede">
+            {habits === null || active.length === 0
+              ? 'The things you want to do again and again.'
+              : `${active.length} active, longest streak ${Math.max(...active.map((h) => h.current_streak))} days`}
+          </p>
         </div>
         <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
-          <PlusIcon size={18} /> New
+          <PlusIcon size={18} /> New habit
         </button>
       </header>
 
@@ -84,8 +89,8 @@ export default function HabitsPage() {
         failed ? <Unavailable onRetry={() => void load()} /> : <SkeletonList rows={4} />
       ) : active.length === 0 ? (
         <EmptyState
-          title="No habits yet — create your first one"
-          body="Pick something small you want to do regularly. Consistency beats intensity."
+          title="No habits yet"
+          body="Start with something small you can do on most days, like reading ten pages."
           action={
             <button type="button" className="btn btn--primary" onClick={() => setEditing({ mode: 'create' })}>
               <PlusIcon size={18} /> Create a habit
@@ -93,9 +98,15 @@ export default function HabitsPage() {
           }
         />
       ) : (
-        <ul className="card-list">
+        <ul className="rows rows--habits">
           {active.map((h) => (
-            <HabitItem key={h.id} habit={h} onEdit={() => setEditing({ mode: 'edit', habit: h })} onArchive={() => void setArchived(h, true)} />
+            <HabitItem
+              key={h.id}
+              habit={h}
+              weekStartsOn={weekStartsOn}
+              onEdit={() => setEditing({ mode: 'edit', habit: h })}
+              onArchive={() => void setArchived(h, true)}
+            />
           ))}
         </ul>
       )}
@@ -108,11 +119,11 @@ export default function HabitsPage() {
 
       {showArchived && habits !== null && (
         archived.length === 0 ? (
-          <p className="muted center">No archived habits.</p>
+          <p className="quiet-note">No archived habits.</p>
         ) : (
-          <ul className="card-list card-list--archived">
+          <ul className="rows rows--habits rows--archived">
             {archived.map((h) => (
-              <HabitItem key={h.id} habit={h} onRestore={() => void setArchived(h, false)} />
+              <HabitItem key={h.id} habit={h} weekStartsOn={weekStartsOn} onRestore={() => void setArchived(h, false)} />
             ))}
           </ul>
         )
@@ -129,7 +140,7 @@ export default function HabitsPage() {
             initial={editing.mode === 'edit' ? editing.habit : undefined}
             onSaved={async (saved, isNew) => {
               setEditing(null)
-              toast({ message: isNew ? `“${saved.name}” created. Let’s go!` : 'Habit updated', kind: 'success' })
+              toast({ message: isNew ? `Created “${saved.name}”` : 'Habit saved', kind: 'success' })
               await load()
             }}
           />
@@ -141,55 +152,56 @@ export default function HabitsPage() {
 
 function HabitItem({
   habit,
+  weekStartsOn,
   onEdit,
   onArchive,
   onRestore,
 }: {
   habit: Habit
+  weekStartsOn: number
   onEdit?: () => void
   onArchive?: () => void
   onRestore?: () => void
 }) {
   return (
-    <li className={`card habit-item${habit.archived ? ' is-archived' : ''}`}>
-      <div className="habit-item__top">
+    <li className={`habit-item${habit.archived ? ' is-archived' : ''}`}>
+      <div className="habit-item__main">
         <h3 className="habit-item__name">{habit.name}</h3>
-        <DifficultyBadge difficulty={habit.difficulty} points={habit.points} />
+        <p className="habit-item__schedule">
+          <WeekSchedule days={habit.weekdays} weekStartsOn={weekStartsOn} />
+          <span className="habit-item__days">{describeWeekdays(habit.weekdays)}</span>
+        </p>
+        <p className="habit-item__difficulty">
+          <DifficultyLabel difficulty={habit.difficulty} points={habit.points} />
+        </p>
       </div>
-      <div className="habit-item__schedule">
-        <WeekdayChips days={habit.weekdays} />
-        <span className="muted small">{describeWeekdays(habit.weekdays)}</span>
+      <div className="habit-item__streak" aria-label={`Current streak ${habit.current_streak} days, best ${habit.best_streak}`}>
+        <span className={`habit-item__count${habit.current_streak > 0 ? ' is-on' : ''}`} aria-hidden>
+          {habit.current_streak}
+        </span>
+        <span className="habit-item__unit" aria-hidden>
+          {habit.current_streak === 1 ? 'day' : 'days'}
+        </span>
+        <span className="habit-item__best" aria-hidden>
+          best {habit.best_streak}
+        </span>
       </div>
-      <div className="habit-item__bottom">
-        <div className="habit-item__streaks">
-          <span className={`streak-stat${habit.current_streak > 0 ? ' is-lit' : ''}`}>
-            <FlameIcon size={18} />
-            <strong>{habit.current_streak}</strong>
-            <small>current</small>
-          </span>
-          <span className="streak-stat streak-stat--best">
-            <TrophyIcon size={16} />
-            <strong>{habit.best_streak}</strong>
-            <small>best</small>
-          </span>
-        </div>
-        <div className="habit-item__actions">
-          {onEdit && (
-            <button type="button" className="icon-btn" aria-label={`Edit ${habit.name}`} onClick={onEdit}>
-              <EditIcon size={18} />
-            </button>
-          )}
-          {onArchive && (
-            <button type="button" className="icon-btn" aria-label={`Archive ${habit.name}`} onClick={onArchive}>
-              <ArchiveIcon size={18} />
-            </button>
-          )}
-          {onRestore && (
-            <button type="button" className="btn btn--soft btn--sm" onClick={onRestore}>
-              <UndoIcon size={16} /> Restore
-            </button>
-          )}
-        </div>
+      <div className="habit-item__actions">
+        {onEdit && (
+          <button type="button" className="icon-btn" aria-label={`Edit ${habit.name}`} onClick={onEdit}>
+            <EditIcon size={20} />
+          </button>
+        )}
+        {onArchive && (
+          <button type="button" className="icon-btn" aria-label={`Archive ${habit.name}`} onClick={onArchive}>
+            <ArchiveIcon size={20} />
+          </button>
+        )}
+        {onRestore && (
+          <button type="button" className="btn btn--secondary btn--sm" onClick={onRestore}>
+            <UndoIcon size={16} /> Restore
+          </button>
+        )}
       </div>
     </li>
   )

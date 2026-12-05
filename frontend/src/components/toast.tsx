@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CloseIcon } from './icons'
+import { AlertIcon, CheckIcon, CloseIcon } from './icons'
 
 export interface ToastOptions {
   message: string
@@ -46,6 +46,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className="toast-region" role="status" aria-live="polite">
         {toast && (
           <div key={toast.id} className={`toast toast--${toast.kind ?? 'info'}`}>
+            {toast.kind === 'error' ? <AlertIcon size={18} className="toast__icon" /> : toast.kind === 'success' ? <CheckIcon size={16} className="toast__icon" /> : null}
             <span className="toast__msg">{toast.message}</span>
             {toast.action && (
               <button

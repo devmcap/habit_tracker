@@ -1,5 +1,7 @@
 import type { SVGProps } from 'react'
 
+/* One family: 24px grid, 1.75 stroke, round caps and joins, outline only. */
+
 type IconProps = SVGProps<SVGSVGElement> & { size?: number }
 
 function base({ size = 20, ...rest }: IconProps): SVGProps<SVGSVGElement> {
@@ -9,91 +11,69 @@ function base({ size = 20, ...rest }: IconProps): SVGProps<SVGSVGElement> {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 2,
+    strokeWidth: 1.75,
     strokeLinecap: 'round',
     strokeLinejoin: 'round',
     'aria-hidden': true,
+    focusable: false,
     ...rest,
   }
 }
 
-export const FlameIcon = ({ size = 20, ...rest }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden {...rest}>
-    <path
-      fill="currentColor"
-      d="M12.6 2.2c.5 3.6-1.1 5.8-3 8-1.9 2.1-4 4.3-4 8.2a6.4 6.4 0 0 0 12.8.4c.1-2.6-1.1-4.4-2.1-5.6.1 1.9-.6 3.3-1.9 3.8.7-3.5-.1-6.7-1.7-9.6-.6-1.7-.6-3.5-.1-5.2z"
-    />
-  </svg>
-)
-
-export const CheckIcon = (p: IconProps) => (
-  <svg {...base(p)} strokeWidth={3}>
-    <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </svg>
-)
-
-export const SunIcon = (p: IconProps) => (
+/** Today: a tear-off day page. */
+export const TodayIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    <path d="M5 5.5h14v14.5H5z" />
+    <path d="M5 9.5h14M9 3.5v3.5M15 3.5v3.5" />
+    <path d="M10.2 14.6l1.6 1.6 3-3.2" />
   </svg>
 )
 
 export const RepeatIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M17 2l4 4-4 4" />
-    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
-    <path d="M7 22l-4-4 4-4" />
-    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+    <path d="M17 3.5l3 3-3 3" />
+    <path d="M4 11.5v-1a4 4 0 0 1 4-4h12" />
+    <path d="M7 20.5l-3-3 3-3" />
+    <path d="M20 12.5v1a4 4 0 0 1-4 4H4" />
   </svg>
 )
 
 export const ListIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M9 6h11M9 12h11M9 18h11" />
-    <path d="M4 6l.01 0M4 12l.01 0M4 18l.01 0" strokeWidth={3} />
+    <path d="M10 6.5h10M10 12h10M10 17.5h10" />
+    <path d="M4 5.5h2.5v2.5H4zM4 11h2.5v2.5H4zM4 16.5h2.5V19H4z" />
+  </svg>
+)
+
+export const CheckIcon = (p: IconProps) => (
+  <svg {...base(p)} strokeWidth={2.25}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
   </svg>
 )
 
 export const PlusIcon = (p: IconProps) => (
-  <svg {...base(p)} strokeWidth={2.5}>
+  <svg {...base(p)} strokeWidth={2}>
     <path d="M12 5v14M5 12h14" />
-  </svg>
-)
-
-export const StarIcon = ({ size = 20, ...rest }: IconProps) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden {...rest}>
-    <path
-      fill="currentColor"
-      d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"
-    />
-  </svg>
-)
-
-export const TrophyIcon = (p: IconProps) => (
-  <svg {...base(p)}>
-    <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" />
-    <path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
   </svg>
 )
 
 export const EditIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M4 20h4L19 9l-4-4L4 16z" />
-    <path d="M13.5 6.5l4 4" />
+    <path d="M4.5 19.5h4L19 9l-4-4L4.5 15.5z" />
+    <path d="M13 7l4 4" />
   </svg>
 )
 
 export const TrashIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    <path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l.8 12.5h9.4L17.5 7M9.5 7V4.5h5V7" />
   </svg>
 )
 
 export const ArchiveIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <rect x="3" y="4" width="18" height="4" rx="1" />
-    <path d="M5 8v11h14V8M10 12h4" />
+    <path d="M3.5 4.5h17v4h-17z" />
+    <path d="M5 8.5v11h14v-11M10 12.5h4" />
   </svg>
 )
 
@@ -106,8 +86,8 @@ export const UndoIcon = (p: IconProps) => (
 
 export const CalendarIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <rect x="3" y="5" width="18" height="16" rx="2" />
-    <path d="M3 10h18M8 3v4M16 3v4" />
+    <path d="M4 5.5h16V20H4z" />
+    <path d="M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5" />
   </svg>
 )
 
@@ -119,7 +99,59 @@ export const CloseIcon = (p: IconProps) => (
 
 export const AlertIcon = (p: IconProps) => (
   <svg {...base(p)}>
-    <path d="M12 3l10 18H2z" />
-    <path d="M12 10v4M12 17.5v.01" />
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5v5.5M12 16.5v.01" />
+  </svg>
+)
+
+export const ChevronLeftIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M14.5 5.5L8 12l6.5 6.5" />
+  </svg>
+)
+
+export const SettingsIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </svg>
+)
+
+export const CameraIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z" />
+    <circle cx="12" cy="13.5" r="3.25" />
+  </svg>
+)
+
+export const DownloadIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />
+  </svg>
+)
+
+export const LogoutIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M14 4.5H5.5v15H14M10 12h10M16.5 8.5L20 12l-3.5 3.5" />
+  </svg>
+)
+
+/** The brand mark: four strokes and a cross-stroke, the way a tally is kept on paper. */
+export const TallyMark = ({ size = 24, ...rest }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2.2}
+    strokeLinecap="round"
+    aria-hidden
+    focusable={false}
+    {...rest}
+  >
+    <path d="M5 4.5v15M9.5 4.2v15.4M14 4.6v14.8M18.5 4.3v15.2" />
+    <path d="M2.5 16.5L21.5 7.5" />
   </svg>
 )

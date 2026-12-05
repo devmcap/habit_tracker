@@ -1,0 +1,241 @@
+/* ==========================================================================
+   Layout: app frame, navigation (bottom tabs on phones, sidebar on desktop)
+   ========================================================================== */
+
+.main {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-4) calc(var(--tabbar-h) + var(--safe-b) + var(--s-10));
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.page__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-bottom: var(--s-5);
+}
+
+.page__lede {
+  margin-top: var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+/* A titled region of a page */
+.block {
+  margin-top: var(--s-8);
+}
+
+.block__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+  margin-bottom: var(--s-2);
+}
+
+.block__meta {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Wordmark ---------- */
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  font-variation-settings: var(--casual);
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.wordmark svg {
+  color: var(--pen);
+}
+
+/* ---------- Tab bar (phone) ---------- */
+
+.tabbar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--tabbar-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
+  background: var(--sheet);
+  border-top: 1px solid var(--rule);
+}
+
+.tabbar__brand,
+.tab__name {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 560;
+  text-decoration: none;
+  transition: color var(--t-fast);
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab.is-active {
+  color: var(--pen);
+  font-weight: 720;
+}
+
+/* Active tab: a short hand-drawn stroke under the label */
+.tab__label {
+  position: relative;
+}
+
+.tab.is-active .tab__label::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 18px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: translateX(-50%) rotate(-4deg);
+}
+
+.tab--me .avatar {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition: outline-color var(--t-fast);
+}
+
+.tab--me.is-active .avatar {
+  outline-color: var(--pen);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--r-md);
+}
+
+/* ---------- Offline banner ---------- */
+
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-4);
+  background: var(--red-tint);
+  color: var(--ink);
+  border-bottom: 1px solid var(--rule);
+}
+
+.offline-banner > svg {
+  flex: none;
+  color: var(--red);
+}
+
+.offline-banner__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+/* ---------- Desktop: sidebar ---------- */
+
+@media (min-width: 960px) {
+  .main {
+    max-width: calc(var(--sidebar-w) + 800px);
+    margin: 0;
+    padding: var(--s-12) var(--s-12) var(--s-12) calc(var(--sidebar-w) + var(--s-12));
+  }
+
+  .main > * {
+    max-width: 760px;
+  }
+
+  .tabbar {
+    inset: 0 auto 0 0;
+    width: var(--sidebar-w);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+    padding: var(--s-8) var(--s-4) var(--s-6);
+    border-top: 0;
+    border-right: 1px solid var(--rule);
+  }
+
+  .tabbar__brand {
+    display: inline-flex;
+    padding: 0 var(--s-3) var(--s-8);
+  }
+
+  .tab {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--s-3);
+    padding: 0 var(--s-3);
+    min-height: 44px;
+    border-radius: var(--r-md);
+    font-size: var(--fs-md);
+  }
+
+  .tab:hover {
+    background: var(--sunk);
+  }
+
+  .tab.is-active {
+    background: var(--pen-tint);
+  }
+
+  .tab.is-active .tab__label::after {
+    display: none;
+  }
+
+  .tab--me {
+    margin-top: auto;
+    min-height: 52px;
+  }
+
+  .tab--me .tab__label {
+    display: none;
+  }
+
+  .tab--me .tab__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .offline-banner {
+    padding-left: calc(var(--sidebar-w) + var(--s-6));
+  }
+}

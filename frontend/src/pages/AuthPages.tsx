@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useLocation } from 'react-router'
 import { api, ApiError, errorMessage } from '../api'
 import { useAuth, type LoginRedirectState } from '../auth'
+import { TallyMark } from '../components/icons'
 import { ErrorNotice } from '../components/ui'
 
 /** Where to go once logged in: the page that sent us here (e.g. /habits), or Today. */
@@ -13,13 +14,13 @@ function useRedirectTarget(): string {
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
     <div className="auth">
-      <div className="auth__brand">
-        <span className="brand-mark" aria-hidden />
-        Streaks
-      </div>
-      <div className="card auth__card">
-        <h1>{title}</h1>
-        <p className="muted">{subtitle}</p>
+      <div className="auth__inner">
+        <p className="wordmark auth__brand">
+          <TallyMark size={28} />
+          Streaks
+        </p>
+        <h1 className="auth__title">{title}</h1>
+        <p className="auth__subtitle">{subtitle}</p>
         {children}
       </div>
     </div>
@@ -52,7 +53,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthShell title="Welcome back" subtitle="Log in to keep your streaks going.">
+    <AuthShell title="Log in" subtitle="Pick up today’s list where you left it.">
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span className="field__label">Email</span>
@@ -73,7 +74,7 @@ export function LoginPage() {
           {busy ? 'Logging in…' : 'Log in'}
         </button>
       </form>
-      <p className="auth__switch muted">
+      <p className="auth__switch">
         New here?{' '}
         <Link to="/register" state={location.state}>
           Create an account
@@ -120,7 +121,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell title="Create your account" subtitle="Small habits, every day. It takes a minute.">
+    <AuthShell title="Create your account" subtitle="Track a few habits, tick them off each day, and watch the tally grow.">
       <form className="form" onSubmit={submit}>
         <label className="field">
           <span className="field__label">Your name</span>
@@ -155,7 +156,7 @@ export function RegisterPage() {
           {busy ? 'Creating account…' : 'Create account'}
         </button>
       </form>
-      <p className="auth__switch muted">
+      <p className="auth__switch">
         Already have an account?{' '}
         <Link to="/login" state={location.state}>
           Log in
